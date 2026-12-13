@@ -1,0 +1,771 @@
+<!doctype html><html><head><meta charset='utf-8'><title>Module 05 IaC Terraform Ansible</title>
+<style>
+  :root { --fg:#1f2328; --muted:#656d76; --accent:#0969da; --code-bg:#f6f8fa;
+          --border:#d0d7de; --heading:#0b1220; --kbd:#1f2937; }
+  * { box-sizing: border-box; }
+  html, body { margin:0; padding:0; }
+  body {
+    font-family: -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    color: var(--fg); line-height: 1.55; font-size: 11.5pt;
+    padding: 28px 44px 60px 44px;
+  }
+  h1, h2, h3, h4 { color: var(--heading); line-height: 1.25; margin-top: 1.6em; }
+  h1 { font-size: 26pt; border-bottom: 2px solid var(--border); padding-bottom: 8px; margin-top: 0; }
+  h2 { font-size: 18pt; border-bottom: 1px solid var(--border); padding-bottom: 6px; }
+  h3 { font-size: 14pt; }
+  h4 { font-size: 12pt; color: var(--accent); }
+  p  { margin: .6em 0; }
+  a  { color: var(--accent); text-decoration: none; }
+  strong { color: #111; }
+  blockquote {
+    margin: 1em 0; padding: .4em 1em; color: var(--muted);
+    border-left: 4px solid var(--border); background: #f8fafc;
+  }
+  ul, ol { padding-left: 1.4em; }
+  li { margin: .18em 0; }
+  code {
+    font-family: "Cascadia Code", Consolas, "SF Mono", Menlo, monospace;
+    background: var(--code-bg); padding: .12em .35em; border-radius: 4px;
+    font-size: 92%;
+  }
+  pre {
+    background: var(--code-bg); padding: 12px 14px; border-radius: 6px;
+    border: 1px solid var(--border); overflow-x: auto; font-size: 9.5pt; line-height: 1.45;
+    page-break-inside: avoid;
+  }
+  pre code { background: transparent; padding: 0; font-size: inherit; }
+  table {
+    border-collapse: collapse; margin: 1em 0; width: 100%; font-size: 10.5pt;
+    page-break-inside: avoid;
+  }
+  th, td { border: 1px solid var(--border); padding: 6px 10px; text-align: left; vertical-align: top; }
+  th { background: #f6f8fa; }
+  tr:nth-child(2n) td { background: #fbfcfd; }
+  hr { border: none; border-top: 1px solid var(--border); margin: 2em 0; }
+
+  /* Question headings look (bold inline) */
+  p strong:first-child { color: #0b1220; }
+
+  /* Print tweaks */
+  @page { size: A4; margin: 14mm 14mm 16mm 14mm; }
+  h1, h2, h3 { page-break-after: avoid; }
+  pre, table, blockquote { page-break-inside: avoid; }
+
+  /* Title header */
+  .doc-header {
+    border: 1px solid var(--border); border-radius: 8px;
+    padding: 14px 18px; background: linear-gradient(180deg,#f8fafc,#ffffff);
+    margin-bottom: 20px;
+  }
+  .doc-header .meta { color: var(--muted); font-size: 10pt; margin-top: 4px; }
+</style>
+</head><body><div class="doc-header"><div style="font-weight:700;font-size:14pt;">DevOps Interview Study Book &amp; Fast-Track Runbook</div><div class="meta">File: Module-05-IaC-Terraform-Ansible.md</div></div><h1 id="module-5-infrastructure-as-code-config-management-terraform-ansible">Module 5 — Infrastructure as Code &amp; Config Management (Terraform &amp; Ansible)</h1>
+<blockquote>
+<p>Part of the <strong>DevOps Interview Study Book &amp; Fast-Track Runbook</strong>
+Structure: Fast-Track Runbook → Real-World Code Snippets → Tiered Scenario-Based Q&amp;A.</p>
+</blockquote>
+<hr>
+<h2 id="table-of-contents">Table of Contents</h2>
+<ol>
+<li><a href="#1-fast-track-runbook-cheat-sheet">Fast-Track Runbook</a>
+   - Terraform: providers, resources, state, modules, workspaces, drift, lifecycle
+   - Terraform vs Terragrunt vs OpenTofu
+   - Ansible: inventory, playbooks, roles, handlers, Jinja2, Vault
+   - When to use IaC vs CM (and how they combine)</li>
+<li><a href="#2-real-world-code-snippets">Real-World Code Snippets</a>
+   - S3 + DynamoDB remote backend (with lock)
+   - Production Terraform module (VPC with sensible defaults)
+   - Root module calling the VPC module across environments
+   - Terraform CI pipeline (fmt → validate → tflint → tfsec → plan → apply)
+   - Ansible role layout + hardening playbook
+   - AWS dynamic inventory (<code>aws_ec2</code> plugin)
+   - Vault-protected secrets + templated config</li>
+<li><a href="#3-tiered-scenario-based-interview-qa">Tiered Scenario-Based Q&amp;A</a> (20 / 20 / 20)</li>
+</ol>
+<hr>
+<h2 id="1-fast-track-runbook-cheat-sheet">1. Fast-Track Runbook (Cheat Sheet)</h2>
+<h3 id="11-terraform-in-60-seconds">1.1 Terraform in 60 seconds</h3>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code>HCL (.tf files) → terraform init (downloads providers + backend)
+                → terraform plan (reads state + queries cloud → diff)
+                → terraform apply (converges reality to desired)
+                → terraform state (source of truth, stored remotely)
+</code></pre></div>
+
+<ul>
+<li><strong>Provider</strong> — plugin that talks to a cloud/API (<code>aws</code>, <code>azurerm</code>, <code>kubernetes</code>, <code>helm</code>, <code>github</code>).</li>
+<li><strong>Resource</strong> — a managed object (<code>aws_instance.web</code>).</li>
+<li><strong>Data source</strong> — a <strong>read-only</strong> lookup (<code>data "aws_ami" "al2023"</code>).</li>
+<li><strong>Variable / Output</strong> — inputs / return values of modules.</li>
+<li><strong>Locals</strong> — computed values, DRY expressions.</li>
+<li><strong>Expressions</strong> — <code>for</code>, <code>for_each</code>, <code>count</code>, splat (<code>aws_instance.web[*].id</code>), <code>try</code>, <code>coalesce</code>, <code>templatefile</code>.</li>
+</ul>
+<h3 id="12-state-the-most-important-concept">1.2 State — the most important concept</h3>
+<ul>
+<li>State maps your HCL to real-world object IDs. Lose state → Terraform "forgets" what it owns.</li>
+<li><strong>ALWAYS use a remote backend</strong> with locking:</li>
+<li><strong>AWS</strong>: S3 bucket (versioned + encrypted + bucket policy) + DynamoDB table (lock).</li>
+<li><strong>Azure</strong>: Storage Account + blob lease for lock.</li>
+<li><strong>GCS</strong>: bucket with object versioning (native locking).</li>
+<li><strong>Terraform Cloud / HCP</strong> or <strong>Spacelift</strong> / <strong>env0</strong> — hosted, safer, with RBAC and policy-as-code.</li>
+<li><code>terraform.tfstate</code> can contain <strong>secrets in plaintext</strong> (RDS password, private keys). Never commit; bucket must be encrypted + versioned; access limited by IAM.</li>
+<li><strong>Locking</strong> prevents concurrent <code>apply</code> from corrupting state. S3 natively (via conditional writes) in newer TF, DynamoDB historically.</li>
+</ul>
+<h3 id="13-modules">1.3 Modules</h3>
+<ul>
+<li><strong>Root module</strong> = the directory you <code>terraform apply</code> in.</li>
+<li><strong>Child module</strong> = reusable block (<code>module "vpc" { source = "..." }</code>).</li>
+<li>Sources: local path, Git (<code>source = "git::...//modules/vpc?ref=v1.4.0"</code>), registry (<code>terraform-aws-modules/vpc/aws</code>).</li>
+<li><strong>Always pin a version</strong> (<code>version = "~&gt; 5.1"</code> or a git tag). Never <code>?ref=main</code>.</li>
+<li>Keep modules small (10–20 resources), opinionated, and composed from the outside (dependency injection via variables/outputs).</li>
+</ul>
+<h3 id="14-workspaces-vs-directories">1.4 Workspaces vs Directories</h3>
+<ul>
+<li><strong>Workspaces</strong> (<code>terraform workspace new prod</code>) share the same backend path, differentiated by <code>terraform.workspace</code>. Simple, same code → different envs. Risk: easy to apply to the wrong env; same backend path = same blast radius.</li>
+<li><strong>Directories per environment</strong> (<code>envs/dev</code>, <code>envs/stage</code>, <code>envs/prod</code> each with its own backend) — stricter isolation, separate state files, separate credentials. <strong>Preferred for prod</strong>.</li>
+</ul>
+<h3 id="15-drift-detection">1.5 Drift Detection</h3>
+<ul>
+<li>Drift = reality diverges from state (someone clicked in the console, auto-scaling, lifecycle hooks).</li>
+<li>Detect with <code>terraform plan -refresh-only</code> (updates state from real world without changes) or <code>terraform plan</code> (shows diff).</li>
+<li>CI: run <code>plan</code> on a schedule; alert if plan is non-empty; auto-open PR with the changes or auto-revert if policy demands immutability.</li>
+</ul>
+<h3 id="16-lifecycle-and-rescue-commands">1.6 Lifecycle and Rescue Commands</h3>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code><span style="color: #007020; font-weight: bold">resource</span><span style="color: #BBB"> </span><span style="color: #0E84B5; font-weight: bold">"aws_rds_cluster"</span><span style="color: #BBB"> </span><span style="color: #BB60D5">"db"</span><span style="color: #BBB"> </span>{
+<span style="color: #60A0B0; font-style: italic">  # ...</span>
+<span style="color: #BBB">  </span><span style="color: #007020">lifecycle</span><span style="color: #BBB"> </span>{
+<span style="color: #BBB">    </span><span style="color: #4070A0">prevent_destroy</span><span style="color: #BBB">       </span><span style="color: #666">=</span><span style="color: #BBB"> </span><span style="color: #60ADD5">true</span><span style="color: #60A0B0; font-style: italic">         # block `apply` / `destroy` from removing it</span>
+<span style="color: #BBB">    </span><span style="color: #4070A0">create_before_destroy</span><span style="color: #BBB"> </span><span style="color: #666">=</span><span style="color: #BBB"> </span><span style="color: #60ADD5">true</span><span style="color: #60A0B0; font-style: italic">         # new resource up before old down (zero-downtime)</span>
+<span style="color: #BBB">    </span><span style="color: #4070A0">ignore_changes</span><span style="color: #BBB">        </span><span style="color: #666">=</span><span style="color: #BBB"> </span>[<span style="color: #007020"> password </span>]<span style="color: #60A0B0; font-style: italic"> # ignore drift on specific attributes</span>
+<span style="color: #BBB">    </span><span style="color: #4070A0">replace_triggered_by</span><span style="color: #BBB">  </span><span style="color: #666">=</span><span style="color: #BBB"> </span>[<span style="color: #BBB"> </span><span style="color: #BB60D5">aws_kms_key.app.id</span><span style="color: #BBB"> </span>]
+<span style="color: #BBB">  </span>}
+}
+</code></pre></div>
+
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code><span style="color: #60A0B0; font-style: italic"># plan / apply</span>
+terraform<span style="color: #BBB"> </span>init<span style="color: #BBB"> </span>-upgrade<span style="color: #BBB"> </span>-backend-config<span style="color: #666">=</span><span style="color: #BB60D5">bucket</span><span style="color: #666">=</span>my-tfstate
+terraform<span style="color: #BBB"> </span>plan<span style="color: #BBB"> </span>-out<span style="color: #666">=</span>tfplan<span style="color: #BBB"> </span>-var-file<span style="color: #666">=</span>envs/prod.tfvars
+terraform<span style="color: #BBB"> </span>apply<span style="color: #BBB"> </span>tfplan<span style="color: #BBB">                    </span><span style="color: #60A0B0; font-style: italic"># ONLY apply the exact plan you reviewed</span>
+terraform<span style="color: #BBB"> </span>apply<span style="color: #BBB"> </span>-auto-approve<span style="color: #BBB">             </span><span style="color: #60A0B0; font-style: italic"># avoid in prod; require review</span>
+
+<span style="color: #60A0B0; font-style: italic"># state ops (use with care; always backup state first)</span>
+terraform<span style="color: #BBB"> </span>state<span style="color: #BBB"> </span>list
+terraform<span style="color: #BBB"> </span>state<span style="color: #BBB"> </span>show<span style="color: #BBB"> </span>aws_s3_bucket.logs
+terraform<span style="color: #BBB"> </span>state<span style="color: #BBB"> </span>mv<span style="color: #BBB"> </span>module.old.aws_s3_bucket.x<span style="color: #BBB"> </span>module.new.aws_s3_bucket.x
+terraform<span style="color: #BBB"> </span>state<span style="color: #BBB"> </span>rm<span style="color: #BBB"> </span>aws_s3_bucket.gone<span style="color: #BBB">     </span><span style="color: #60A0B0; font-style: italic"># drop from state (resource remains in cloud!)</span>
+terraform<span style="color: #BBB"> </span>import<span style="color: #BBB"> </span>aws_s3_bucket.logs<span style="color: #BBB"> </span>my-logs-bucket<span style="color: #BBB">    </span><span style="color: #60A0B0; font-style: italic"># adopt existing resource</span>
+
+<span style="color: #60A0B0; font-style: italic"># modern refactors (prefer over state mv)</span>
+moved<span style="color: #BBB">   </span><span style="color: #666">{</span><span style="color: #BBB"> </span><span style="color: #BB60D5">from</span><span style="color: #BBB"> </span><span style="color: #666">=</span><span style="color: #BBB"> </span>aws_s3_bucket.x<span style="color: #BBB">        </span><span style="color: #BB60D5">to</span><span style="color: #BBB"> </span><span style="color: #666">=</span><span style="color: #BBB"> </span>module.logging.aws_s3_bucket.x<span style="color: #BBB"> </span><span style="color: #666">}</span>
+removed<span style="color: #BBB"> </span><span style="color: #666">{</span><span style="color: #BBB"> </span><span style="color: #BB60D5">from</span><span style="color: #BBB"> </span><span style="color: #666">=</span><span style="color: #BBB"> </span>aws_iam_role.legacy<span style="color: #BBB">    </span>lifecycle<span style="color: #BBB"> </span><span style="color: #666">{</span><span style="color: #BBB"> </span><span style="color: #BB60D5">destroy</span><span style="color: #BBB"> </span><span style="color: #666">=</span><span style="color: #BBB"> </span><span style="color: #007020">false</span><span style="color: #BBB"> </span><span style="color: #666">}</span><span style="color: #BBB"> </span><span style="color: #666">}</span><span style="color: #BBB">    </span><span style="color: #60A0B0; font-style: italic"># delete from state w/o destroying</span>
+
+<span style="color: #60A0B0; font-style: italic"># workspaces</span>
+terraform<span style="color: #BBB"> </span>workspace<span style="color: #BBB"> </span>list<span style="color: #BBB"> </span>/<span style="color: #BBB"> </span>new<span style="color: #BBB"> </span>/<span style="color: #BBB"> </span><span style="color: #007020; font-weight: bold">select</span><span style="color: #BBB"> </span>/<span style="color: #BBB"> </span>delete
+
+<span style="color: #60A0B0; font-style: italic"># validate / clean</span>
+terraform<span style="color: #BBB"> </span>fmt<span style="color: #BBB"> </span>-recursive
+terraform<span style="color: #BBB"> </span>validate
+terraform<span style="color: #BBB"> </span>providers<span style="color: #BBB"> </span>lock<span style="color: #BBB"> </span>-platform<span style="color: #666">=</span>linux_amd64<span style="color: #BBB"> </span>-platform<span style="color: #666">=</span>darwin_arm64
+terraform<span style="color: #BBB"> </span>force-unlock<span style="color: #BBB"> </span>&lt;LOCK_ID&gt;<span style="color: #BBB">          </span><span style="color: #60A0B0; font-style: italic"># break a stuck lock (last resort)</span>
+</code></pre></div>
+
+<h3 id="17-terraform-vs-terragrunt-vs-opentofu">1.7 Terraform vs Terragrunt vs OpenTofu</h3>
+<ul>
+<li><strong>Terragrunt</strong> — wrapper that eliminates backend boilerplate, enables DRY env hierarchies, and runs multiple modules in a dependency graph. Useful at scale.</li>
+<li><strong>OpenTofu</strong> — open-source fork of Terraform (post BSL license change). Drop-in CLI replacement (<code>tofu init/plan/apply</code>). Many orgs are migrating to avoid vendor lock-in.</li>
+</ul>
+<h3 id="18-ansible-in-60-seconds">1.8 Ansible in 60 seconds</h3>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code>Inventory (hosts, groups, vars) → Playbook (YAML, list of plays)
+    → Play (hosts: + tasks:)
+         → Task (uses a Module, e.g., apt, copy, template, service)
+         → Handler (triggered by `notify`, runs once at end of play)
+</code></pre></div>
+
+<ul>
+<li><strong>Agentless</strong>: pushes over SSH (Linux) or WinRM (Windows). No agent to patch.</li>
+<li><strong>Idempotent modules</strong> — same play twice = same end state, no double-apply.</li>
+<li><strong>Facts</strong> — gathered automatically per host (<code>ansible_distribution</code>, <code>ansible_memtotal_mb</code>).</li>
+<li><strong>Jinja2 templates</strong> — dynamic config files (<code>template:</code>) and inline expressions (<code>{{ var }}</code>).</li>
+<li><strong>Roles</strong> = reusable units (<code>roles/&lt;name&gt;/tasks|handlers|templates|vars|defaults|meta</code>).</li>
+<li><strong>Vault</strong> — encrypts sensitive files (<code>ansible-vault encrypt vars/secret.yml</code>), unlocked with a password or script.</li>
+</ul>
+<h3 id="19-inventory-static-vs-dynamic">1.9 Inventory — static vs dynamic</h3>
+<ul>
+<li><strong>Static</strong>: INI/YAML file listing hosts. Fine for small fleets, bastion-managed infra.</li>
+<li><strong>Dynamic</strong>: plugins that query a source of truth (AWS EC2, Azure RM, GCP, Nautobot, NetBox). Hosts are grouped automatically by tags/regions.</li>
+</ul>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code><span style="color: #60A0B0; font-style: italic"># inventory/hosts.ini</span>
+<span style="color: #007020; font-weight: bold">[web]</span>
+<span style="color: #4070A0">web01 ansible_host</span><span style="color: #666">=</span><span style="color: #4070A0">10.0.1.10</span>
+<span style="color: #4070A0">web02 ansible_host</span><span style="color: #666">=</span><span style="color: #4070A0">10.0.1.11</span>
+
+<span style="color: #007020; font-weight: bold">[web:vars]</span>
+<span style="color: #4070A0">ansible_user</span><span style="color: #666">=</span><span style="color: #4070A0">deploy</span>
+<span style="color: #4070A0">ansible_ssh_private_key_file</span><span style="color: #666">=</span><span style="color: #4070A0">~/.ssh/id_ed25519</span>
+</code></pre></div>
+
+<h3 id="110-must-know-ansible-cli">1.10 Must-Know Ansible CLI</h3>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code>ansible<span style="color: #BBB"> </span>-i<span style="color: #BBB"> </span>inv<span style="color: #BBB"> </span>all<span style="color: #BBB"> </span>-m<span style="color: #BBB"> </span>ping<span style="color: #BBB">                       </span><span style="color: #60A0B0; font-style: italic"># connectivity</span>
+ansible<span style="color: #BBB"> </span>-i<span style="color: #BBB"> </span>inv<span style="color: #BBB"> </span>web<span style="color: #BBB"> </span>-m<span style="color: #BBB"> </span>setup<span style="color: #BBB">                      </span><span style="color: #60A0B0; font-style: italic"># dump facts</span>
+ansible-inventory<span style="color: #BBB"> </span>-i<span style="color: #BBB"> </span>inv<span style="color: #BBB"> </span>--graph<span style="color: #BBB">                 </span><span style="color: #60A0B0; font-style: italic"># verify groups</span>
+ansible-playbook<span style="color: #BBB"> </span>-i<span style="color: #BBB"> </span>inv<span style="color: #BBB"> </span>site.yml<span style="color: #BBB"> </span>--check<span style="color: #BBB"> </span>--diff<span style="color: #BBB">  </span><span style="color: #60A0B0; font-style: italic"># dry-run + show diffs</span>
+ansible-playbook<span style="color: #BBB"> </span>-i<span style="color: #BBB"> </span>inv<span style="color: #BBB"> </span>site.yml<span style="color: #BBB"> </span>--tags<span style="color: #BBB"> </span>patching<span style="color: #BBB"> </span>--limit<span style="color: #BBB"> </span>prod
+ansible-playbook<span style="color: #BBB"> </span>-i<span style="color: #BBB"> </span>inv<span style="color: #BBB"> </span>site.yml<span style="color: #BBB"> </span>--start-at-task<span style="color: #BBB"> </span><span style="color: #4070A0">"install nginx"</span>
+ansible-vault<span style="color: #BBB"> </span>encrypt<span style="color: #BBB"> </span>vars/secret.yml
+ansible-vault<span style="color: #BBB"> </span>view<span style="color: #BBB"> </span>vars/secret.yml
+ansible-lint<span style="color: #BBB"> </span>playbooks/<span style="color: #BBB"> </span>roles/<span style="color: #BBB">                   </span><span style="color: #60A0B0; font-style: italic"># linting; run in CI</span>
+molecule<span style="color: #BBB"> </span><span style="color: #007020">test</span><span style="color: #BBB"> </span>-s<span style="color: #BBB"> </span>default<span style="color: #BBB">                         </span><span style="color: #60A0B0; font-style: italic"># role-level tests in containers/VMs</span>
+</code></pre></div>
+
+<h3 id="111-when-to-use-terraform-vs-ansible-and-how-to-combine">1.11 When to use Terraform vs Ansible (and how to combine)</h3>
+<table>
+<thead>
+<tr>
+<th>Need</th>
+<th>Pick</th>
+<th>Why</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Provision cloud resources (VPC, VMs, DB)</td>
+<td><strong>Terraform</strong></td>
+<td>Declarative, state-tracked, cloud-native</td>
+</tr>
+<tr>
+<td>Install packages, configure OS/app on existing hosts</td>
+<td><strong>Ansible</strong></td>
+<td>Imperative-style tasks over SSH, handlers</td>
+</tr>
+<tr>
+<td>Immutable images (AMI, container)</td>
+<td><strong>Packer</strong> + Ansible provisioner</td>
+<td>Build once, ship immutable</td>
+</tr>
+<tr>
+<td>Kubernetes resources</td>
+<td><strong>Terraform</strong> (helm/kubernetes providers) <strong>or</strong> Argo CD GitOps</td>
+<td>Consistent apply/drift</td>
+</tr>
+</tbody>
+</table>
+<p>Typical pattern: <strong>Terraform</strong> builds infra → outputs feed <strong>Ansible dynamic inventory</strong> → Ansible configures hosts → Packer bakes AMIs for immutable fleets.</p>
+<hr>
+<h2 id="2-real-world-code-snippets">2. Real-World Code Snippets</h2>
+<h3 id="21-s3-dynamodb-remote-backend-per-environment">2.1 S3 + DynamoDB remote backend (per environment)</h3>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code><span style="color: #60A0B0; font-style: italic"># backend.tf</span>
+<span style="color: #007020">terraform</span><span style="color: #BBB"> </span>{
+<span style="color: #BBB">  </span><span style="color: #4070A0">required_version</span><span style="color: #BBB"> </span><span style="color: #666">=</span><span style="color: #BBB"> </span><span style="color: #4070A0">"&gt;= 1.6.0, &lt; 2.0.0"</span>
+<span style="color: #BBB">  </span><span style="color: #007020">required_providers</span><span style="color: #BBB"> </span>{
+<span style="color: #BBB">    </span><span style="color: #007020">aws</span><span style="color: #BBB"> </span><span style="color: #666">=</span><span style="color: #BBB"> </span>{<span style="color: #BBB"> </span><span style="color: #4070A0">source</span><span style="color: #BBB"> </span><span style="color: #666">=</span><span style="color: #BBB"> </span><span style="color: #4070A0">"hashicorp/aws", version = "~&gt; 5.50"</span><span style="color: #BBB"> </span>}
+<span style="color: #BBB">  </span>}
+<span style="color: #BBB">  </span><span style="color: #007020; font-weight: bold">backend</span><span style="color: #BBB"> </span><span style="color: #BB60D5">"s3"</span><span style="color: #BBB"> </span>{
+<span style="color: #BBB">    </span><span style="color: #4070A0">bucket</span><span style="color: #BBB">         </span><span style="color: #666">=</span><span style="color: #BBB"> </span><span style="color: #4070A0">"acme-tfstate-prod"</span><span style="color: #60A0B0; font-style: italic">            # versioned + SSE-KMS</span>
+<span style="color: #BBB">    </span><span style="color: #4070A0">key</span><span style="color: #BBB">            </span><span style="color: #666">=</span><span style="color: #BBB"> </span><span style="color: #4070A0">"network/vpc/terraform.tfstate"</span>
+<span style="color: #BBB">    </span><span style="color: #4070A0">region</span><span style="color: #BBB">         </span><span style="color: #666">=</span><span style="color: #BBB"> </span><span style="color: #4070A0">"us-east-1"</span>
+<span style="color: #BBB">    </span><span style="color: #4070A0">dynamodb_table</span><span style="color: #BBB"> </span><span style="color: #666">=</span><span style="color: #BBB"> </span><span style="color: #4070A0">"acme-tf-locks"</span><span style="color: #60A0B0; font-style: italic">                 # lock table</span>
+<span style="color: #BBB">    </span><span style="color: #4070A0">encrypt</span><span style="color: #BBB">        </span><span style="color: #666">=</span><span style="color: #BBB"> </span><span style="color: #60ADD5">true</span>
+<span style="color: #BBB">    </span><span style="color: #4070A0">kms_key_id</span><span style="color: #BBB">     </span><span style="color: #666">=</span><span style="color: #BBB"> </span><span style="color: #4070A0">"alias/tfstate"</span>
+<span style="color: #BBB">  </span>}
+}
+
+<span style="color: #007020; font-weight: bold">provider</span><span style="color: #BBB"> </span><span style="color: #BB60D5">"aws"</span><span style="color: #BBB"> </span>{
+<span style="color: #BBB">  </span><span style="color: #4070A0">region</span><span style="color: #BBB"> </span><span style="color: #666">=</span><span style="color: #BBB"> </span><span style="color: #4070A0">"us-east-1"</span>
+<span style="color: #BBB">  </span><span style="color: #007020">default_tags</span><span style="color: #BBB"> </span>{
+<span style="color: #BBB">    </span><span style="color: #007020">tags</span><span style="color: #BBB"> </span><span style="color: #666">=</span><span style="color: #BBB"> </span>{
+<span style="color: #BBB">      </span><span style="color: #4070A0">Env</span><span style="color: #BBB">        </span><span style="color: #666">=</span><span style="color: #BBB"> </span><span style="color: #4070A0">"prod"</span>
+<span style="color: #BBB">      </span><span style="color: #4070A0">ManagedBy</span><span style="color: #BBB">  </span><span style="color: #666">=</span><span style="color: #BBB"> </span><span style="color: #4070A0">"terraform"</span>
+<span style="color: #BBB">      </span><span style="color: #4070A0">Owner</span><span style="color: #BBB">      </span><span style="color: #666">=</span><span style="color: #BBB"> </span><span style="color: #4070A0">"platform"</span>
+<span style="color: #BBB">      </span><span style="color: #4070A0">CostCenter</span><span style="color: #BBB"> </span><span style="color: #666">=</span><span style="color: #BBB"> </span><span style="color: #4070A0">"cc-1234"</span>
+<span style="color: #BBB">    </span>}
+<span style="color: #BBB">  </span>}
+}
+</code></pre></div>
+
+<p>Bootstrap once (chicken-and-egg): create the bucket + table via a separate <code>bootstrap/</code> dir with local state, then <strong>turn on versioning and MFA delete</strong> on the bucket and lock it down with a bucket policy allowing only the TF role. IAM policy for the backend should grant <code>s3:GetObject,PutObject,DeleteObject</code> on the state key and <code>dynamodb:GetItem,PutItem,DeleteItem</code> on the lock table — nothing more.</p>
+<h3 id="22-production-terraform-module-vpc-with-sensible-defaults">2.2 Production Terraform module — VPC with sensible defaults</h3>
+<p><code>modules/vpc/variables.tf</code>:</p>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code><span style="color: #007020; font-weight: bold">variable</span><span style="color: #BBB"> </span><span style="color: #BB60D5">"name"</span><span style="color: #BBB">       </span>{<span style="color: #BBB"> </span><span style="color: #4070A0">type</span><span style="color: #BBB"> </span><span style="color: #666">=</span><span style="color: #BBB"> </span><span style="color: #902000">string</span><span style="color: #BBB"> </span>}
+<span style="color: #007020; font-weight: bold">variable</span><span style="color: #BBB"> </span><span style="color: #BB60D5">"cidr"</span><span style="color: #BBB">       </span>{<span style="color: #BBB"> </span><span style="color: #4070A0">type</span><span style="color: #BBB"> </span><span style="color: #666">=</span><span style="color: #BBB"> </span><span style="color: #902000">string</span><span style="color: #BBB"> </span>}
+<span style="color: #007020; font-weight: bold">variable</span><span style="color: #BBB"> </span><span style="color: #BB60D5">"az_count"</span><span style="color: #BBB">   </span>{<span style="color: #BBB"> </span><span style="color: #4070A0">type</span><span style="color: #BBB"> </span><span style="color: #666">=</span><span style="color: #BBB"> </span><span style="color: #902000">number</span><span style="color: #BBB">  </span><span style="color: #4070A0">default</span><span style="color: #BBB"> </span><span style="color: #666">=</span><span style="color: #BBB"> </span><span style="color: #40A070">3</span><span style="color: #BBB"> </span>}
+<span style="color: #007020; font-weight: bold">variable</span><span style="color: #BBB"> </span><span style="color: #BB60D5">"enable_nat"</span><span style="color: #BBB"> </span>{<span style="color: #BBB"> </span><span style="color: #4070A0">type</span><span style="color: #BBB"> </span><span style="color: #666">=</span><span style="color: #BBB"> </span><span style="color: #902000">bool</span><span style="color: #BBB">    </span><span style="color: #4070A0">default</span><span style="color: #BBB"> </span><span style="color: #666">=</span><span style="color: #BBB"> </span><span style="color: #60ADD5">true</span><span style="color: #BBB"> </span>}
+<span style="color: #007020; font-weight: bold">variable</span><span style="color: #BBB"> </span><span style="color: #BB60D5">"single_nat"</span><span style="color: #BBB"> </span>{<span style="color: #BBB"> </span><span style="color: #4070A0">type</span><span style="color: #BBB"> </span><span style="color: #666">=</span><span style="color: #BBB"> </span><span style="color: #902000">bool</span><span style="color: #BBB">    </span><span style="color: #4070A0">default</span><span style="color: #BBB"> </span><span style="color: #666">=</span><span style="color: #BBB"> </span><span style="color: #60ADD5">false</span><span style="color: #BBB"> </span>}<span style="color: #60A0B0; font-style: italic">    # dev: save money</span>
+<span style="color: #007020; font-weight: bold">variable</span><span style="color: #BBB"> </span><span style="color: #BB60D5">"tags"</span><span style="color: #BBB">       </span>{<span style="color: #BBB"> </span><span style="color: #4070A0">type</span><span style="color: #BBB"> </span><span style="color: #666">=</span><span style="color: #BBB"> </span><span style="color: #06287E">map</span>(<span style="color: #902000">string</span>)<span style="color: #BBB"> </span><span style="color: #007020">default</span><span style="color: #BBB"> </span><span style="color: #666">=</span><span style="color: #BBB"> </span>{}<span style="color: #BBB"> </span>}
+
+<span style="color: #007020">locals</span><span style="color: #BBB"> </span>{
+<span style="color: #BBB">  </span><span style="color: #4070A0">azs</span><span style="color: #BBB">             </span><span style="color: #666">=</span><span style="color: #BBB"> </span><span style="color: #06287E">slice</span>(<span style="color: #BB60D5">data.aws_availability_zones.available.names</span>,<span style="color: #BBB"> </span><span style="color: #40A070">0</span>,<span style="color: #BBB"> </span><span style="color: #BB60D5">var.az_count</span>)
+<span style="color: #BBB">  </span><span style="color: #4070A0">public_subnets</span><span style="color: #BBB">  </span><span style="color: #666">=</span><span style="color: #BBB"> </span>[<span style="color: #BBB"> </span><span style="border: 1px solid #F00">for</span><span style="color: #BBB"> </span><span style="border: 1px solid #F00">i</span><span style="color: #BBB"> </span><span style="border: 1px solid #F00">in</span><span style="color: #BBB"> </span><span style="color: #06287E">range</span>(<span style="color: #BB60D5">var.az_count</span>)<span style="color: #BBB"> </span>:<span style="color: #BBB"> </span><span style="color: #06287E">cidrsubnet</span>(<span style="color: #BB60D5">var.cidr</span>,<span style="color: #BBB"> </span><span style="color: #40A070">4</span>,<span style="color: #BBB"> </span><span style="border: 1px solid #F00">i</span>)<span style="color: #BBB"> </span>]
+<span style="color: #BBB">  </span><span style="color: #4070A0">private_subnets</span><span style="color: #BBB"> </span><span style="color: #666">=</span><span style="color: #BBB"> </span>[<span style="color: #BBB"> </span><span style="border: 1px solid #F00">for</span><span style="color: #BBB"> </span><span style="border: 1px solid #F00">i</span><span style="color: #BBB"> </span><span style="border: 1px solid #F00">in</span><span style="color: #BBB"> </span><span style="color: #06287E">range</span>(<span style="color: #BB60D5">var.az_count</span>)<span style="color: #BBB"> </span>:<span style="color: #BBB"> </span><span style="color: #06287E">cidrsubnet</span>(<span style="color: #BB60D5">var.cidr</span>,<span style="color: #BBB"> </span><span style="color: #40A070">4</span>,<span style="color: #BBB"> </span><span style="border: 1px solid #F00">i</span><span style="color: #BBB"> </span><span style="border: 1px solid #F00">+</span><span style="color: #BBB"> </span><span style="color: #40A070">8</span>)<span style="color: #BBB"> </span>]
+}
+</code></pre></div>
+
+<p><code>modules/vpc/main.tf</code>:</p>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code><span style="color: #007020; font-weight: bold">data</span><span style="color: #BBB"> </span><span style="color: #0E84B5; font-weight: bold">"aws_availability_zones"</span><span style="color: #BBB"> </span><span style="color: #BB60D5">"available"</span><span style="color: #BBB"> </span>{<span style="color: #BBB"> </span><span style="color: #4070A0">state</span><span style="color: #BBB"> </span><span style="color: #666">=</span><span style="color: #BBB"> </span><span style="color: #4070A0">"available"</span><span style="color: #BBB"> </span>}
+
+<span style="color: #007020; font-weight: bold">resource</span><span style="color: #BBB"> </span><span style="color: #0E84B5; font-weight: bold">"aws_vpc"</span><span style="color: #BBB"> </span><span style="color: #BB60D5">"this"</span><span style="color: #BBB"> </span>{
+<span style="color: #BBB">  </span><span style="color: #4070A0">cidr_block</span><span style="color: #BBB">           </span><span style="color: #666">=</span><span style="color: #BBB"> </span><span style="color: #BB60D5">var.cidr</span>
+<span style="color: #BBB">  </span><span style="color: #4070A0">enable_dns_support</span><span style="color: #BBB">   </span><span style="color: #666">=</span><span style="color: #BBB"> </span><span style="color: #60ADD5">true</span>
+<span style="color: #BBB">  </span><span style="color: #4070A0">enable_dns_hostnames</span><span style="color: #BBB"> </span><span style="color: #666">=</span><span style="color: #BBB"> </span><span style="color: #60ADD5">true</span>
+<span style="color: #BBB">  </span><span style="color: #4070A0">tags</span><span style="color: #BBB">                 </span><span style="color: #666">=</span><span style="color: #BBB"> </span><span style="color: #06287E">merge</span>(<span style="color: #BB60D5">var.tags</span>,<span style="color: #BBB"> </span>{<span style="color: #BBB"> </span><span style="color: #4070A0">Name</span><span style="color: #BBB"> </span><span style="color: #666">=</span><span style="color: #BBB"> </span><span style="color: #BB60D5">var.name</span><span style="color: #BBB"> </span>})
+}
+
+<span style="color: #007020; font-weight: bold">resource</span><span style="color: #BBB"> </span><span style="color: #0E84B5; font-weight: bold">"aws_subnet"</span><span style="color: #BBB"> </span><span style="color: #BB60D5">"public"</span><span style="color: #BBB"> </span>{
+<span style="color: #BBB">  </span><span style="color: #007020">for_each</span><span style="color: #BBB">                </span><span style="color: #666">=</span><span style="color: #BBB"> </span>{<span style="color: #BBB"> </span><span style="border: 1px solid #F00">for</span><span style="color: #BBB"> </span><span style="border: 1px solid #F00">i</span>,<span style="color: #BBB"> </span><span style="border: 1px solid #F00">az</span><span style="color: #BBB"> </span><span style="border: 1px solid #F00">in</span><span style="color: #BBB"> </span><span style="color: #BB60D5">local.azs</span><span style="color: #BBB"> </span>:<span style="color: #BBB"> </span><span style="color: #4070A0">az</span><span style="color: #BBB"> </span><span style="color: #666">=</span><span style="border: 1px solid #F00">&gt;</span><span style="color: #BBB"> </span><span style="color: #BB60D5">local.public_subnets[i</span>]<span style="color: #BBB"> </span>}
+<span style="color: #BBB">  </span><span style="color: #4070A0">vpc_id</span><span style="color: #BBB">                  </span><span style="color: #666">=</span><span style="color: #BBB"> </span><span style="color: #BB60D5">aws_vpc.this.id</span>
+<span style="color: #BBB">  </span><span style="color: #4070A0">availability_zone</span><span style="color: #BBB">       </span><span style="color: #666">=</span><span style="color: #BBB"> </span><span style="color: #BB60D5">each.key</span>
+<span style="color: #BBB">  </span><span style="color: #4070A0">cidr_block</span><span style="color: #BBB">              </span><span style="color: #666">=</span><span style="color: #BBB"> </span><span style="color: #BB60D5">each.value</span>
+<span style="color: #BBB">  </span><span style="color: #4070A0">map_public_ip_on_launch</span><span style="color: #BBB"> </span><span style="color: #666">=</span><span style="color: #BBB"> </span><span style="color: #60ADD5">false</span><span style="color: #60A0B0; font-style: italic">   # NEVER true in prod — use explicit EIPs</span>
+<span style="color: #BBB">  </span><span style="color: #4070A0">tags</span><span style="color: #BBB"> </span><span style="color: #666">=</span><span style="color: #BBB"> </span><span style="color: #06287E">merge</span>(<span style="color: #BB60D5">var.tags</span>,<span style="color: #BBB"> </span>{
+<span style="color: #BBB">    </span><span style="color: #4070A0">Name</span><span style="color: #BBB">                                 </span><span style="color: #666">=</span><span style="color: #BBB"> </span><span style="color: #4070A0">"${var.name}-public-${each.key}"</span>
+<span style="color: #BBB">    </span><span style="color: #4070A0">"kubernetes.io/role/elb"</span><span style="color: #BBB">             </span><span style="color: #666">=</span><span style="color: #BBB"> </span><span style="color: #4070A0">"1"</span><span style="color: #60A0B0; font-style: italic">      # for EKS ALB discovery</span>
+<span style="color: #BBB">  </span>})
+}
+
+<span style="color: #007020; font-weight: bold">resource</span><span style="color: #BBB"> </span><span style="color: #0E84B5; font-weight: bold">"aws_subnet"</span><span style="color: #BBB"> </span><span style="color: #BB60D5">"private"</span><span style="color: #BBB"> </span>{
+<span style="color: #BBB">  </span><span style="color: #007020">for_each</span><span style="color: #BBB">          </span><span style="color: #666">=</span><span style="color: #BBB"> </span>{<span style="color: #BBB"> </span><span style="border: 1px solid #F00">for</span><span style="color: #BBB"> </span><span style="border: 1px solid #F00">i</span>,<span style="color: #BBB"> </span><span style="border: 1px solid #F00">az</span><span style="color: #BBB"> </span><span style="border: 1px solid #F00">in</span><span style="color: #BBB"> </span><span style="color: #BB60D5">local.azs</span><span style="color: #BBB"> </span>:<span style="color: #BBB"> </span><span style="color: #4070A0">az</span><span style="color: #BBB"> </span><span style="color: #666">=</span><span style="border: 1px solid #F00">&gt;</span><span style="color: #BBB"> </span><span style="color: #BB60D5">local.private_subnets[i</span>]<span style="color: #BBB"> </span>}
+<span style="color: #BBB">  </span><span style="color: #4070A0">vpc_id</span><span style="color: #BBB">            </span><span style="color: #666">=</span><span style="color: #BBB"> </span><span style="color: #BB60D5">aws_vpc.this.id</span>
+<span style="color: #BBB">  </span><span style="color: #4070A0">availability_zone</span><span style="color: #BBB"> </span><span style="color: #666">=</span><span style="color: #BBB"> </span><span style="color: #BB60D5">each.key</span>
+<span style="color: #BBB">  </span><span style="color: #4070A0">cidr_block</span><span style="color: #BBB">        </span><span style="color: #666">=</span><span style="color: #BBB"> </span><span style="color: #BB60D5">each.value</span>
+<span style="color: #BBB">  </span><span style="color: #4070A0">tags</span><span style="color: #BBB"> </span><span style="color: #666">=</span><span style="color: #BBB"> </span><span style="color: #06287E">merge</span>(<span style="color: #BB60D5">var.tags</span>,<span style="color: #BBB"> </span>{
+<span style="color: #BBB">    </span><span style="color: #4070A0">Name</span><span style="color: #BBB">                                 </span><span style="color: #666">=</span><span style="color: #BBB"> </span><span style="color: #4070A0">"${var.name}-private-${each.key}"</span>
+<span style="color: #BBB">    </span><span style="color: #4070A0">"kubernetes.io/role/internal-elb"</span><span style="color: #BBB">    </span><span style="color: #666">=</span><span style="color: #BBB"> </span><span style="color: #4070A0">"1"</span>
+<span style="color: #BBB">  </span>})
+}
+
+<span style="color: #007020; font-weight: bold">resource</span><span style="color: #BBB"> </span><span style="color: #0E84B5; font-weight: bold">"aws_internet_gateway"</span><span style="color: #BBB"> </span><span style="color: #BB60D5">"igw"</span><span style="color: #BBB"> </span>{
+<span style="color: #BBB">  </span><span style="color: #4070A0">vpc_id</span><span style="color: #BBB"> </span><span style="color: #666">=</span><span style="color: #BBB"> </span><span style="color: #BB60D5">aws_vpc.this.id</span>
+<span style="color: #BBB">  </span><span style="color: #4070A0">tags</span><span style="color: #BBB">   </span><span style="color: #666">=</span><span style="color: #BBB"> </span><span style="color: #06287E">merge</span>(<span style="color: #BB60D5">var.tags</span>,<span style="color: #BBB"> </span>{<span style="color: #BBB"> </span><span style="color: #4070A0">Name</span><span style="color: #BBB"> </span><span style="color: #666">=</span><span style="color: #BBB"> </span><span style="color: #BB60D5">var.name</span><span style="color: #BBB"> </span>})
+}
+
+<span style="color: #007020; font-weight: bold">resource</span><span style="color: #BBB"> </span><span style="color: #0E84B5; font-weight: bold">"aws_eip"</span><span style="color: #BBB"> </span><span style="color: #BB60D5">"nat"</span><span style="color: #BBB"> </span>{
+<span style="color: #BBB">  </span><span style="color: #4070A0">for_each</span><span style="color: #BBB"> </span><span style="color: #666">=</span><span style="color: #BBB"> </span><span style="color: #BB60D5">var.enable_nat</span><span style="color: #BBB"> </span>?<span style="color: #BBB"> </span>(<span style="color: #BB60D5">var.single_nat</span><span style="color: #BBB"> </span>?<span style="color: #BBB"> </span><span style="color: #06287E">toset</span>([<span style="color: #4070A0">"single"</span>])<span style="color: #BBB"> </span>:<span style="color: #BBB"> </span><span style="color: #06287E">toset</span>(<span style="color: #BB60D5">local.azs</span>))<span style="color: #BBB"> </span>:<span style="color: #BBB"> </span><span style="color: #06287E">toset</span>([])
+<span style="color: #BBB">  </span><span style="color: #4070A0">domain</span><span style="color: #BBB">   </span><span style="color: #666">=</span><span style="color: #BBB"> </span><span style="color: #4070A0">"vpc"</span>
+}
+
+<span style="color: #007020; font-weight: bold">resource</span><span style="color: #BBB"> </span><span style="color: #0E84B5; font-weight: bold">"aws_nat_gateway"</span><span style="color: #BBB"> </span><span style="color: #BB60D5">"ngw"</span><span style="color: #BBB"> </span>{
+<span style="color: #BBB">  </span><span style="color: #4070A0">for_each</span><span style="color: #BBB">      </span><span style="color: #666">=</span><span style="color: #BBB"> </span><span style="color: #BB60D5">aws_eip.nat</span>
+<span style="color: #BBB">  </span><span style="color: #4070A0">allocation_id</span><span style="color: #BBB"> </span><span style="color: #666">=</span><span style="color: #BBB"> </span><span style="color: #BB60D5">each.value.id</span>
+<span style="color: #BBB">  </span><span style="color: #4070A0">subnet_id</span><span style="color: #BBB">     </span><span style="color: #666">=</span><span style="color: #BBB"> </span><span style="color: #BB60D5">var.single_nat</span><span style="color: #BBB"> </span>?<span style="color: #BBB"> </span><span style="color: #06287E">values</span>(<span style="color: #BB60D5">aws_subnet.public</span>)[<span style="color: #BB60D5">0].id</span><span style="color: #BBB"> </span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">aws_subnet.public[each.key].id</span>
+<span style="color: #BBB">  </span><span style="color: #4070A0">depends_on</span><span style="color: #BBB">    </span><span style="color: #666">=</span><span style="color: #BBB"> </span>[<span style="color: #BB60D5">aws_internet_gateway.igw</span>]
+}
+
+<span style="color: #60A0B0; font-style: italic"># Flow logs to CloudWatch — required for most compliance frameworks</span>
+<span style="color: #007020; font-weight: bold">resource</span><span style="color: #BBB"> </span><span style="color: #0E84B5; font-weight: bold">"aws_flow_log"</span><span style="color: #BBB"> </span><span style="color: #BB60D5">"this"</span><span style="color: #BBB"> </span>{
+<span style="color: #BBB">  </span><span style="color: #4070A0">vpc_id</span><span style="color: #BBB">                   </span><span style="color: #666">=</span><span style="color: #BBB"> </span><span style="color: #BB60D5">aws_vpc.this.id</span>
+<span style="color: #BBB">  </span><span style="color: #4070A0">traffic_type</span><span style="color: #BBB">             </span><span style="color: #666">=</span><span style="color: #BBB"> </span><span style="color: #4070A0">"ALL"</span>
+<span style="color: #BBB">  </span><span style="color: #4070A0">log_destination_type</span><span style="color: #BBB">     </span><span style="color: #666">=</span><span style="color: #BBB"> </span><span style="color: #4070A0">"cloud-watch-logs"</span>
+<span style="color: #BBB">  </span><span style="color: #4070A0">log_destination</span><span style="color: #BBB">          </span><span style="color: #666">=</span><span style="color: #BBB"> </span><span style="color: #BB60D5">aws_cloudwatch_log_group.flow.arn</span>
+<span style="color: #BBB">  </span><span style="color: #4070A0">iam_role_arn</span><span style="color: #BBB">             </span><span style="color: #666">=</span><span style="color: #BBB"> </span><span style="color: #BB60D5">aws_iam_role.flow.arn</span>
+<span style="color: #BBB">  </span><span style="color: #4070A0">max_aggregation_interval</span><span style="color: #BBB"> </span><span style="color: #666">=</span><span style="color: #BBB"> </span><span style="color: #40A070">60</span>
+}
+<span style="color: #60A0B0; font-style: italic"># ... (CW log group + IAM role omitted for brevity)</span>
+</code></pre></div>
+
+<p><code>modules/vpc/outputs.tf</code>:</p>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code><span style="color: #007020; font-weight: bold">output</span><span style="color: #BBB"> </span><span style="color: #BB60D5">"vpc_id"</span><span style="color: #BBB">           </span>{<span style="color: #BBB"> </span><span style="color: #4070A0">value</span><span style="color: #BBB"> </span><span style="color: #666">=</span><span style="color: #BBB"> </span><span style="color: #BB60D5">aws_vpc.this.id</span><span style="color: #BBB"> </span>}
+<span style="color: #007020; font-weight: bold">output</span><span style="color: #BBB"> </span><span style="color: #BB60D5">"public_subnets"</span><span style="color: #BBB">   </span>{<span style="color: #BBB"> </span><span style="color: #4070A0">value</span><span style="color: #BBB"> </span><span style="color: #666">=</span><span style="color: #BBB"> </span>[<span style="color: #BBB"> </span><span style="border: 1px solid #F00">for</span><span style="color: #BBB"> </span><span style="border: 1px solid #F00">s</span><span style="color: #BBB"> </span><span style="border: 1px solid #F00">in</span><span style="color: #BBB"> </span><span style="color: #BB60D5">aws_subnet.public</span><span style="color: #BBB">  </span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">s.id</span><span style="color: #BBB"> </span>]<span style="color: #BBB"> </span>}
+<span style="color: #007020; font-weight: bold">output</span><span style="color: #BBB"> </span><span style="color: #BB60D5">"private_subnets"</span><span style="color: #BBB">  </span>{<span style="color: #BBB"> </span><span style="color: #4070A0">value</span><span style="color: #BBB"> </span><span style="color: #666">=</span><span style="color: #BBB"> </span>[<span style="color: #BBB"> </span><span style="border: 1px solid #F00">for</span><span style="color: #BBB"> </span><span style="border: 1px solid #F00">s</span><span style="color: #BBB"> </span><span style="border: 1px solid #F00">in</span><span style="color: #BBB"> </span><span style="color: #BB60D5">aws_subnet.private</span><span style="color: #BBB"> </span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">s.id</span><span style="color: #BBB"> </span>]<span style="color: #BBB"> </span>}
+</code></pre></div>
+
+<h3 id="23-root-module-per-environment">2.3 Root module per environment</h3>
+<p><code>envs/prod/main.tf</code>:</p>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code><span style="color: #007020; font-weight: bold">module</span><span style="color: #BBB"> </span><span style="color: #BB60D5">"vpc"</span><span style="color: #BBB"> </span>{
+<span style="color: #BBB">  </span><span style="color: #4070A0">source</span><span style="color: #BBB">  </span><span style="color: #666">=</span><span style="color: #BBB"> </span><span style="color: #4070A0">"git::ssh://git@github.com/acme/tf-modules.git//vpc?ref=v1.4.0"</span><span style="color: #60A0B0; font-style: italic">   # PINNED</span>
+<span style="color: #BBB">  </span><span style="color: #4070A0">name</span><span style="color: #BBB">    </span><span style="color: #666">=</span><span style="color: #BBB"> </span><span style="color: #4070A0">"prod"</span>
+<span style="color: #BBB">  </span><span style="color: #4070A0">cidr</span><span style="color: #BBB">    </span><span style="color: #666">=</span><span style="color: #BBB"> </span><span style="color: #4070A0">"10.10.0.0/16"</span>
+<span style="color: #BBB">  </span><span style="color: #4070A0">az_count</span><span style="color: #BBB">   </span><span style="color: #666">=</span><span style="color: #BBB"> </span><span style="color: #40A070">3</span>
+<span style="color: #BBB">  </span><span style="color: #4070A0">enable_nat</span><span style="color: #BBB"> </span><span style="color: #666">=</span><span style="color: #BBB"> </span><span style="color: #60ADD5">true</span>
+<span style="color: #BBB">  </span><span style="color: #4070A0">single_nat</span><span style="color: #BBB"> </span><span style="color: #666">=</span><span style="color: #BBB"> </span><span style="color: #60ADD5">false</span><span style="color: #60A0B0; font-style: italic">                         # one NAT per AZ in prod</span>
+<span style="color: #BBB">  </span><span style="color: #007020">tags</span><span style="color: #BBB">       </span><span style="color: #666">=</span><span style="color: #BBB"> </span>{<span style="color: #BBB"> </span><span style="color: #4070A0">Env</span><span style="color: #BBB"> </span><span style="color: #666">=</span><span style="color: #BBB"> </span><span style="color: #4070A0">"prod", Owner = "platform"</span><span style="color: #BBB"> </span>}
+}
+
+<span style="color: #007020; font-weight: bold">module</span><span style="color: #BBB"> </span><span style="color: #BB60D5">"eks"</span><span style="color: #BBB"> </span>{
+<span style="color: #BBB">  </span><span style="color: #4070A0">source</span><span style="color: #BBB">          </span><span style="color: #666">=</span><span style="color: #BBB"> </span><span style="color: #4070A0">"git::ssh://git@github.com/acme/tf-modules.git//eks?ref=v2.1.0"</span>
+<span style="color: #BBB">  </span><span style="color: #4070A0">cluster_name</span><span style="color: #BBB">    </span><span style="color: #666">=</span><span style="color: #BBB"> </span><span style="color: #4070A0">"prod"</span>
+<span style="color: #BBB">  </span><span style="color: #4070A0">cluster_version</span><span style="color: #BBB"> </span><span style="color: #666">=</span><span style="color: #BBB"> </span><span style="color: #4070A0">"1.30"</span>
+<span style="color: #BBB">  </span><span style="color: #4070A0">vpc_id</span><span style="color: #BBB">          </span><span style="color: #666">=</span><span style="color: #BBB"> </span><span style="color: #BB60D5">module.vpc.vpc_id</span>
+<span style="color: #BBB">  </span><span style="color: #4070A0">subnet_ids</span><span style="color: #BBB">      </span><span style="color: #666">=</span><span style="color: #BBB"> </span><span style="color: #BB60D5">module.vpc.private_subnets</span>
+}
+</code></pre></div>
+
+<h3 id="24-terraform-ci-pipeline-github-actions">2.4 Terraform CI pipeline (GitHub Actions)</h3>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code><span style="color: #062873; font-weight: bold">name</span>:<span style="color: #BBB"> </span>tf
+<span style="color: #062873; font-weight: bold">on</span>:
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">pull_request</span>:
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">paths</span>:<span style="color: #BBB"> </span>[<span style="color: #4070A0">'envs/**'</span>,<span style="color: #BBB"> </span><span style="color: #4070A0">'modules/**'</span>]
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">push</span>:
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">branches</span>:<span style="color: #BBB"> </span>[<span style="color: #BB60D5">main</span>]
+
+<span style="color: #062873; font-weight: bold">permissions</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> id-token</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">write</span>,<span style="color: #062873; font-weight: bold"> contents</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">read</span>,<span style="color: #062873; font-weight: bold"> pull-requests</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">write</span><span style="color: #BBB"> </span>}
+
+<span style="color: #062873; font-weight: bold">jobs</span>:
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">plan</span>:
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">runs-on</span>:<span style="color: #BBB"> </span>ubuntu-latest
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">strategy</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> matrix</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> env</span>:<span style="color: #BBB"> </span>[<span style="color: #BB60D5">dev</span>,<span style="color: #BBB"> </span><span style="color: #BB60D5">stage</span>,<span style="color: #BBB"> </span><span style="color: #BB60D5">prod</span>]<span style="color: #BBB"> </span>}<span style="color: #BBB"> </span>}
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">defaults</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> run</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> working-directory</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">envs/$</span>{{<span style="color: #BBB"> </span><span style="color: #BB60D5">matrix.env</span><span style="color: #BBB"> </span>}}<span style="color: #BBB"> </span>}<span style="color: #BBB"> </span>}
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">env</span>:
+<span style="color: #BBB">      </span><span style="color: #062873; font-weight: bold">TF_IN_AUTOMATION</span>:<span style="color: #BBB"> </span><span style="color: #4070A0">"true"</span>
+<span style="color: #BBB">      </span><span style="color: #062873; font-weight: bold">TF_INPUT</span>:<span style="color: #BBB"> </span><span style="color: #4070A0">"0"</span>
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">steps</span>:
+<span style="color: #BBB">      </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">uses</span>:<span style="color: #BBB"> </span>actions/checkout@v4
+<span style="color: #BBB">      </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">uses</span>:<span style="color: #BBB"> </span>hashicorp/setup-terraform@v3
+<span style="color: #BBB">        </span><span style="color: #062873; font-weight: bold">with</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> terraform_version</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">1.8.5</span><span style="color: #BBB"> </span>}
+
+<span style="color: #BBB">      </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">uses</span>:<span style="color: #BBB"> </span>aws-actions/configure-aws-credentials@v4
+<span style="color: #BBB">        </span><span style="color: #062873; font-weight: bold">with</span>:
+<span style="color: #BBB">          </span><span style="color: #062873; font-weight: bold">role-to-assume</span>:<span style="color: #BBB"> </span>arn:aws:iam::...:role/gha-tf-${{ matrix.env }}
+<span style="color: #BBB">          </span><span style="color: #062873; font-weight: bold">aws-region</span>:<span style="color: #BBB"> </span>us-east-1
+
+<span style="color: #BBB">      </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">run</span>:<span style="color: #BBB"> </span>terraform fmt -check -recursive
+<span style="color: #BBB">      </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">run</span>:<span style="color: #BBB"> </span>terraform init -backend-config=backend.hcl -lockfile=readonly
+<span style="color: #BBB">      </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">run</span>:<span style="color: #BBB"> </span>terraform validate
+
+<span style="color: #BBB">      </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">name</span>:<span style="color: #BBB"> </span>tflint
+<span style="color: #BBB">        </span><span style="color: #062873; font-weight: bold">run</span>:<span style="color: #BBB"> </span>|
+<span style="color: #BBB">          </span><span style="color: #60ADD5">curl -sSL https://raw.githubusercontent.com/terraform-linters/tflint/master/install_linux.sh | bash</span>
+<span style="color: #BBB">          </span><span style="color: #60ADD5">tflint --init &amp;&amp; tflint -f compact</span>
+
+<span style="color: #BBB">      </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">name</span>:<span style="color: #BBB"> </span>tfsec (security)
+<span style="color: #BBB">        </span><span style="color: #062873; font-weight: bold">uses</span>:<span style="color: #BBB"> </span>aquasecurity/tfsec-action@v1
+
+<span style="color: #BBB">      </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">name</span>:<span style="color: #BBB"> </span>terraform plan
+<span style="color: #BBB">        </span><span style="color: #062873; font-weight: bold">run</span>:<span style="color: #BBB"> </span>terraform plan -out=tfplan -no-color | tee plan.txt
+<span style="color: #BBB">      </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">uses</span>:<span style="color: #BBB"> </span>actions/upload-artifact@v4
+<span style="color: #BBB">        </span><span style="color: #062873; font-weight: bold">with</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> name</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">tfplan-$</span>{{<span style="color: #BBB"> </span><span style="color: #BB60D5">matrix.env</span><span style="color: #BBB"> </span>}},<span style="color: #062873; font-weight: bold"> path</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">envs/$</span>{{<span style="color: #BBB"> </span><span style="color: #BB60D5">matrix.env</span><span style="color: #BBB"> </span>}}<span style="color: #BB60D5">/tfplan</span><span style="color: #BBB"> </span>}
+
+<span style="color: #BBB">      </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">name</span>:<span style="color: #BBB"> </span>Comment plan on PR
+<span style="color: #BBB">        </span><span style="color: #062873; font-weight: bold">if</span>:<span style="color: #BBB"> </span>github.event_name == 'pull_request'
+<span style="color: #BBB">        </span><span style="color: #062873; font-weight: bold">uses</span>:<span style="color: #BBB"> </span>marocchino/sticky-pull-request-comment@v2
+<span style="color: #BBB">        </span><span style="color: #062873; font-weight: bold">with</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> header</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">tf-$</span>{{<span style="color: #BBB"> </span><span style="color: #BB60D5">matrix.env</span><span style="color: #BBB"> </span>}},<span style="color: #062873; font-weight: bold"> path</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">envs/$</span>{{<span style="color: #BBB"> </span><span style="color: #BB60D5">matrix.env</span><span style="color: #BBB"> </span>}}<span style="color: #BB60D5">/plan.txt</span><span style="color: #BBB"> </span>}
+
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">apply</span>:
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">needs</span>:<span style="color: #BBB"> </span>plan
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">if</span>:<span style="color: #BBB"> </span>github.ref == 'refs/heads/main'
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">runs-on</span>:<span style="color: #BBB"> </span>ubuntu-latest
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">environment</span>:<span style="color: #BBB"> </span>prod<span style="color: #BBB">                       </span><span style="color: #60A0B0; font-style: italic"># required reviewers</span>
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">defaults</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> run</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> working-directory</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">envs/prod</span><span style="color: #BBB"> </span>}<span style="color: #BBB"> </span>}
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">steps</span>:
+<span style="color: #BBB">      </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">uses</span>:<span style="color: #BBB"> </span>actions/checkout@v4
+<span style="color: #BBB">      </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">uses</span>:<span style="color: #BBB"> </span>hashicorp/setup-terraform@v3
+<span style="color: #BBB">        </span><span style="color: #062873; font-weight: bold">with</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> terraform_version</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">1.8.5</span><span style="color: #BBB"> </span>}
+<span style="color: #BBB">      </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">uses</span>:<span style="color: #BBB"> </span>aws-actions/configure-aws-credentials@v4
+<span style="color: #BBB">        </span><span style="color: #062873; font-weight: bold">with</span>:
+<span style="color: #BBB">          </span><span style="color: #062873; font-weight: bold">role-to-assume</span>:<span style="color: #BBB"> </span>arn:aws:iam::...:role/gha-tf-prod
+<span style="color: #BBB">          </span><span style="color: #062873; font-weight: bold">aws-region</span>:<span style="color: #BBB"> </span>us-east-1
+<span style="color: #BBB">      </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">uses</span>:<span style="color: #BBB"> </span>actions/download-artifact@v4
+<span style="color: #BBB">        </span><span style="color: #062873; font-weight: bold">with</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> name</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">tfplan-prod</span>,<span style="color: #062873; font-weight: bold"> path</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">envs/prod</span><span style="color: #BBB"> </span>}
+<span style="color: #BBB">      </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">run</span>:<span style="color: #BBB"> </span>terraform init -backend-config=backend.hcl
+<span style="color: #BBB">      </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">run</span>:<span style="color: #BBB"> </span>terraform apply -auto-approve tfplan<span style="color: #BBB">      </span><span style="color: #60A0B0; font-style: italic"># apply the EXACT plan reviewed</span>
+</code></pre></div>
+
+<p>Why this pipeline is safe:
+- <strong><code>-lockfile=readonly</code></strong> — fails CI if someone bumped provider versions without committing the lockfile.
+- <strong>Plan artifact is the thing applied</strong> — zero drift between review and apply.
+- <strong>OIDC roles per env</strong> — least privilege per blast radius.
+- <strong><code>environment: prod</code></strong> — human review gate before apply to prod.
+- <strong>Matrix plan</strong> — all envs planned every PR so you can't ship a change that would fail in another env.</p>
+<h3 id="25-ansible-role-layout-hardening">2.5 Ansible role layout (hardening)</h3>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code>roles/baseline/
+  defaults/main.yml      # safe defaults (overridable)
+  vars/main.yml          # internal constants (not overridable)
+  tasks/main.yml         # task entrypoint
+  handlers/main.yml      # restart handlers
+  templates/sshd_config.j2
+  files/audit.rules
+  meta/main.yml          # dependencies on other roles
+  molecule/              # role tests (molecule + docker/vagrant)
+</code></pre></div>
+
+<p><code>roles/baseline/tasks/main.yml</code>:</p>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">name</span>:<span style="color: #BBB"> </span>Install security tooling
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">ansible.builtin.package</span>:
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">name</span>:<span style="color: #BBB"> </span><span style="color: #4070A0">"{{</span><span style="color: #BB60D5"> </span><span style="color: #4070A0">item</span><span style="color: #BB60D5"> </span><span style="color: #4070A0">}}"</span>
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">state</span>:<span style="color: #BBB"> </span>present
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">loop</span>:<span style="color: #BBB"> </span>[<span style="color: #BB60D5">auditd</span>,<span style="color: #BBB"> </span><span style="color: #BB60D5">fail2ban</span>,<span style="color: #BBB"> </span><span style="color: #BB60D5">chrony</span>,<span style="color: #BBB"> </span><span style="color: #BB60D5">unattended-upgrades</span>]
+
+-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">name</span>:<span style="color: #BBB"> </span>Disable password auth and root SSH
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">ansible.builtin.template</span>:
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">src</span>:<span style="color: #BBB"> </span>sshd_config.j2
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">dest</span>:<span style="color: #BBB"> </span>/etc/ssh/sshd_config
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">owner</span>:<span style="color: #BBB"> </span>root
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">group</span>:<span style="color: #BBB"> </span>root
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">mode</span>:<span style="color: #BBB"> </span><span style="color: #4070A0">"0600"</span>
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">validate</span>:<span style="color: #BBB"> </span>/usr/sbin/sshd -t -f %s<span style="color: #BBB">        </span><span style="color: #60A0B0; font-style: italic"># test config before replacing</span>
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">notify</span>:<span style="color: #BBB"> </span>Restart sshd<span style="color: #BBB">                        </span><span style="color: #60A0B0; font-style: italic"># handler runs ONCE at end of play</span>
+
+-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">name</span>:<span style="color: #BBB"> </span>Enforce audit rules
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">ansible.builtin.copy</span>:
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">src</span>:<span style="color: #BBB"> </span>audit.rules
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">dest</span>:<span style="color: #BBB"> </span>/etc/audit/rules.d/hardening.rules
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">owner</span>:<span style="color: #BBB"> </span>root
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">mode</span>:<span style="color: #BBB"> </span><span style="color: #4070A0">"0640"</span>
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">notify</span>:<span style="color: #BBB"> </span>Restart auditd
+
+-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">name</span>:<span style="color: #BBB"> </span>Ensure chrony is enabled
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">ansible.builtin.service</span>:
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">name</span>:<span style="color: #BBB"> </span>chrony
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">state</span>:<span style="color: #BBB"> </span>started
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">enabled</span>:<span style="color: #BBB"> </span>true
+
+-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">name</span>:<span style="color: #BBB"> </span>Kernel hardening (sysctl)
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">ansible.posix.sysctl</span>:
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">name</span>:<span style="color: #BBB"> </span><span style="color: #4070A0">"{{</span><span style="color: #BB60D5"> </span><span style="color: #4070A0">item.name</span><span style="color: #BB60D5"> </span><span style="color: #4070A0">}}"</span>
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">value</span>:<span style="color: #BBB"> </span><span style="color: #4070A0">"{{</span><span style="color: #BB60D5"> </span><span style="color: #4070A0">item.value</span><span style="color: #BB60D5"> </span><span style="color: #4070A0">}}"</span>
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">state</span>:<span style="color: #BBB"> </span>present
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">sysctl_set</span>:<span style="color: #BBB"> </span>true
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">reload</span>:<span style="color: #BBB"> </span>true
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">loop</span>:
+<span style="color: #BBB">    </span>-<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> name</span>:<span style="color: #BBB"> </span><span style="color: #4070A0">'net.ipv4.conf.all.rp_filter'</span>,<span style="color: #062873; font-weight: bold">          value</span>:<span style="color: #BBB"> </span><span style="color: #4070A0">'1'</span><span style="color: #BBB"> </span>}
+<span style="color: #BBB">    </span>-<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> name</span>:<span style="color: #BBB"> </span><span style="color: #4070A0">'net.ipv4.conf.all.accept_redirects'</span>,<span style="color: #062873; font-weight: bold">   value</span>:<span style="color: #BBB"> </span><span style="color: #4070A0">'0'</span><span style="color: #BBB"> </span>}
+<span style="color: #BBB">    </span>-<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> name</span>:<span style="color: #BBB"> </span><span style="color: #4070A0">'net.ipv4.tcp_syncookies'</span>,<span style="color: #062873; font-weight: bold">              value</span>:<span style="color: #BBB"> </span><span style="color: #4070A0">'1'</span><span style="color: #BBB"> </span>}
+<span style="color: #BBB">    </span>-<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> name</span>:<span style="color: #BBB"> </span><span style="color: #4070A0">'kernel.kptr_restrict'</span>,<span style="color: #062873; font-weight: bold">                 value</span>:<span style="color: #BBB"> </span><span style="color: #4070A0">'2'</span><span style="color: #BBB"> </span>}
+</code></pre></div>
+
+<p><code>roles/baseline/handlers/main.yml</code>:</p>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">name</span>:<span style="color: #BBB"> </span>Restart sshd
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">ansible.builtin.service</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> name</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">sshd</span>,<span style="color: #062873; font-weight: bold"> state</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">restarted</span><span style="color: #BBB"> </span>}
+-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">name</span>:<span style="color: #BBB"> </span>Restart auditd
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">ansible.builtin.service</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> name</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">auditd</span>,<span style="color: #062873; font-weight: bold"> state</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">restarted</span><span style="color: #BBB"> </span>}
+</code></pre></div>
+
+<p>Why these choices:
+- <code>validate:</code> on the sshd template means a bad config never replaces the working one — no self-locked-out hosts.
+- <code>notify:</code> → handlers bundle service restarts; if the file didn't change, the service doesn't restart.
+- <code>ansible.builtin.*</code> fully-qualified names guard against role/collection shadowing.
+- Loops use <code>ansible.posix.sysctl</code> which persists across reboots (writes <code>/etc/sysctl.d/</code>).</p>
+<h3 id="26-dynamic-inventory-aws-ec2-plugin">2.6 Dynamic inventory — AWS EC2 plugin</h3>
+<p><code>inventory/aws.yml</code>:</p>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code><span style="color: #062873; font-weight: bold">plugin</span>:<span style="color: #BBB"> </span>amazon.aws.aws_ec2
+<span style="color: #062873; font-weight: bold">regions</span>:<span style="color: #BBB"> </span>[<span style="color: #BB60D5">us-east-1</span>,<span style="color: #BBB"> </span><span style="color: #BB60D5">us-west-2</span>]
+<span style="color: #062873; font-weight: bold">filters</span>:
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">tag:Env</span>:<span style="color: #BBB"> </span>prod
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">instance-state-name</span>:<span style="color: #BBB"> </span>running
+<span style="color: #062873; font-weight: bold">keyed_groups</span>:
+<span style="color: #BBB">  </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">prefix</span>:<span style="color: #BBB"> </span>role
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">key</span>:<span style="color: #BBB"> </span>tags.Role<span style="color: #BBB">                      </span><span style="color: #60A0B0; font-style: italic"># groups like role_web, role_db</span>
+<span style="color: #BBB">  </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">prefix</span>:<span style="color: #BBB"> </span>az
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">key</span>:<span style="color: #BBB"> </span>placement.availability_zone
+<span style="color: #062873; font-weight: bold">compose</span>:
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">ansible_host</span>:<span style="color: #BBB"> </span>private_ip_address<span style="color: #BBB">      </span><span style="color: #60A0B0; font-style: italic"># SSM/VPN assumed; never public IP</span>
+<span style="color: #062873; font-weight: bold">hostnames</span>:
+<span style="color: #BBB">  </span>-<span style="color: #BBB"> </span>tag:Name
+<span style="color: #BBB">  </span>-<span style="color: #BBB"> </span>private-dns-name
+</code></pre></div>
+
+<p>Use: <code>ansible-inventory -i inventory/aws.yml --graph</code>, then <code>ansible-playbook -i inventory/aws.yml site.yml --limit role_web</code>.</p>
+<h3 id="27-vault-protected-secrets-templated-config">2.7 Vault-protected secrets + templated config</h3>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code><span style="color: #60A0B0; font-style: italic"># group_vars/all/vault.yml   (encrypted with ansible-vault)</span>
+<span style="color: #062873; font-weight: bold">vault_db_password</span>:<span style="color: #BBB"> </span><span style="color: #4070A0">"s3cret-ChangeMe"</span>
+
+<span style="color: #60A0B0; font-style: italic"># group_vars/all/main.yml</span>
+<span style="color: #062873; font-weight: bold">app_db_password</span>:<span style="color: #BBB"> </span><span style="color: #4070A0">"{{</span><span style="color: #BB60D5"> </span><span style="color: #4070A0">vault_db_password</span><span style="color: #BB60D5"> </span><span style="color: #4070A0">}}"</span>
+</code></pre></div>
+
+<p><code>templates/app.env.j2</code>:</p>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code><span style="color: #4070A0">DB_HOST</span><span style="color: #666">=</span><span style="color: #4070A0">{{ hostvars[groups['db'][0]]['ansible_host'] }}</span>
+<span style="color: #4070A0">DB_USER</span><span style="color: #666">=</span><span style="color: #4070A0">app</span>
+<span style="color: #4070A0">DB_PASSWORD</span><span style="color: #666">=</span><span style="color: #4070A0">{{ app_db_password }}</span>
+<span style="color: #4070A0">LOG_LEVEL</span><span style="color: #666">=</span><span style="color: #4070A0">{{ app_log_level | default('info') }}</span>
+</code></pre></div>
+
+<p>Run: <code>ansible-playbook -i inv site.yml --vault-password-file ~/.vault_pass</code>.</p>
+<hr>
+<h2 id="3-tiered-scenario-based-interview-qa">3. Tiered Scenario-Based Interview Q&amp;A</h2>
+<h3 id="basic-foundational-20-questions">Basic — Foundational (20 Questions)</h3>
+<p><strong>Q1. What is Infrastructure as Code (IaC)?</strong>
+Managing infrastructure through declarative code (versioned, reviewed, tested) instead of manual console clicks. Benefits: reproducibility, auditability, peer review, rollback.</p>
+<p><strong>Q2. What is Terraform?</strong>
+An open-source IaC tool using HCL to provision resources across hundreds of providers. Declarative; converges to desired state tracked in a state file.</p>
+<p><strong>Q3. Difference between <code>terraform init</code>, <code>plan</code>, <code>apply</code>?</strong>
+<code>init</code> downloads providers and sets up the backend. <code>plan</code> computes the diff between code and state. <code>apply</code> executes the plan to converge reality.</p>
+<p><strong>Q4. What is a Terraform provider?</strong>
+A plugin that implements CRUD for a vendor's API (<code>aws</code>, <code>azurerm</code>, <code>google</code>, <code>kubernetes</code>). Downloaded on <code>init</code>, pinned via <code>required_providers</code>.</p>
+<p><strong>Q5. What's the difference between a resource and a data source?</strong>
+Resource = Terraform manages it (create/update/delete). Data source = read-only lookup (<code>data "aws_ami" "al2023"</code>).</p>
+<p><strong>Q6. What is the Terraform state file?</strong>
+A JSON file mapping resources in code to real-world object IDs. The single source of truth of what Terraform owns.</p>
+<p><strong>Q7. Why use a remote backend?</strong>
+Shared state across team members and CI, locking to prevent concurrent apply, encryption at rest, versioning for recovery.</p>
+<p><strong>Q8. What is a module in Terraform?</strong>
+A reusable grouping of resources called via <code>module "x" { source = "..." }</code>. Every root directory is itself a module.</p>
+<p><strong>Q9. Difference between <code>count</code> and <code>for_each</code>?</strong>
+<code>count = N</code> creates N instances indexed numerically. <code>for_each</code> iterates over a map/set — each resource is keyed by a stable value. Prefer <code>for_each</code> to avoid index-shift destruction when the input changes.</p>
+<p><strong>Q10. What does <code>terraform fmt</code> do?</strong>
+Formats HCL files to canonical style. Enforce in CI (<code>terraform fmt -check -recursive</code>).</p>
+<p><strong>Q11. What is Ansible?</strong>
+An agentless configuration management tool that runs playbooks (YAML) over SSH/WinRM to configure systems idempotently.</p>
+<p><strong>Q12. What is a playbook?</strong>
+A YAML file with one or more plays; each play targets hosts and runs an ordered list of tasks.</p>
+<p><strong>Q13. What is a task?</strong>
+A single unit of work using an Ansible module (e.g., <code>ansible.builtin.copy</code>, <code>service</code>, <code>apt</code>).</p>
+<p><strong>Q14. What is idempotency?</strong>
+Running a task multiple times produces the same end state as running it once — no duplicates, no harm. Ansible modules are designed to be idempotent.</p>
+<p><strong>Q15. What's a role in Ansible?</strong>
+A packaged, reusable unit with <code>tasks/</code>, <code>handlers/</code>, <code>templates/</code>, <code>files/</code>, <code>vars/</code>, <code>defaults/</code>, <code>meta/</code>. Imported into playbooks for composition.</p>
+<p><strong>Q16. What is a handler?</strong>
+A task triggered by <code>notify:</code> that runs <strong>once</strong> at the end of the play — typically to restart a service after config changed.</p>
+<p><strong>Q17. What is Ansible Vault?</strong>
+Encryption for sensitive files (<code>ansible-vault encrypt</code>). Decrypted at runtime with a password or script.</p>
+<p><strong>Q18. Difference between static and dynamic inventory?</strong>
+Static = file listing hosts. Dynamic = plugin querying a source (AWS, Azure, NetBox) at runtime so new hosts show up automatically.</p>
+<p><strong>Q19. What is <code>--check</code> in Ansible?</strong>
+Dry-run mode: shows what would change without applying. Combine with <code>--diff</code> to see content diffs for templates/files.</p>
+<p><strong>Q20. When would you use Ansible over Terraform?</strong>
+Terraform for <strong>provisioning</strong> cloud resources (VPC, VMs, DBs). Ansible for <strong>configuring</strong> existing systems (OS tuning, packages, deploying apps). They complement each other.</p>
+<hr>
+<h3 id="intermediate-implementation-security-optimization-20-questions">Intermediate — Implementation, Security &amp; Optimization (20 Questions)</h3>
+<p><strong>Q1. How do you prevent concurrent <code>terraform apply</code> from corrupting state?</strong>
+Use a remote backend with locking: S3 + DynamoDB (or the native S3 locking in newer TF), Azure blob lease, GCS object locks, or Terraform Cloud. The lock is auto-acquired at apply and released at exit. Force-unlock only after confirming no other apply is running.</p>
+<p><strong>Q2. How do you structure code for multiple environments?</strong>
+<strong>Preferred</strong>: one directory per env (<code>envs/dev</code>, <code>envs/prod</code>), each with its own backend config and <code>*.tfvars</code>, calling the same versioned modules. Avoid workspaces for prod — they share a backend key and make blast-radius mistakes easy.</p>
+<p><strong>Q3. Why pin provider and module versions?</strong>
+Unpinned versions silently upgrade → surprise destroys/replacements. Pin with <code>~&gt; 5.50</code> (patch floats) or exact <code>= 5.52.1</code>, lock <code>.terraform.lock.hcl</code>, require <code>-lockfile=readonly</code> in CI.</p>
+<p><strong>Q4. What is <code>lifecycle { create_before_destroy = true }</code> for?</strong>
+Terraform's default is destroy-then-create (downtime). This flag inverts: create the replacement, update references, destroy the old — essential for things like launch templates feeding ASGs, or Route53 records.</p>
+<p><strong>Q5. How do you import an existing resource?</strong>
+<code>terraform import aws_s3_bucket.logs my-logs-bucket</code> adds it to state. Then write matching HCL and run <code>plan</code> to ensure no diff. Modern replacement: <code>import { to = aws_s3_bucket.logs, id = "my-logs-bucket" }</code> block (TF 1.5+) — reviewable in PR.</p>
+<p><strong>Q6. How do you refactor module paths without destroying resources?</strong>
+Use <code>moved {}</code> blocks (TF 1.1+): <code>moved { from = aws_s3_bucket.x to = module.logging.aws_s3_bucket.x }</code>. Terraform updates state in place on next apply. Preferred over <code>terraform state mv</code>.</p>
+<p><strong>Q7. How do you handle secrets in Terraform?</strong>
+Never commit <code>.tfvars</code> with secrets. Pull at runtime from AWS Secrets Manager / Azure Key Vault / HashiCorp Vault via data sources. Treat state as secret (encrypted + access-controlled). Use <code>sensitive = true</code> on variables/outputs to redact from plan output.</p>
+<p><strong>Q8. What's the difference between <code>depends_on</code> and implicit dependencies?</strong>
+Terraform infers dependencies from attribute references (<code>aws_instance.web</code> referring to <code>aws_subnet.a.id</code>). Use explicit <code>depends_on</code> only when the dependency isn't expressible via attributes (e.g., IAM policy must exist before a Lambda that uses it at <strong>runtime</strong>).</p>
+<p><strong>Q9. How do you run Terraform in CI safely?</strong>
+- OIDC role per env (no stored creds).
+- <code>plan</code> on every PR, posted as a comment; artifact saved.
+- <code>apply</code> only on main, on the exact saved plan (<code>apply tfplan</code>).
+- <code>environment: prod</code> reviewer gate.
+- <code>-lockfile=readonly</code>, <code>fmt -check</code>, <code>validate</code>, <code>tflint</code>, <code>tfsec</code>/<code>checkov</code> in the pipeline.
+- Separate state per env; separate IAM roles per env.</p>
+<p><strong>Q10. How do you detect drift?</strong>
+Scheduled <code>terraform plan</code> (or <code>-refresh-only</code>). Any non-empty diff = drift. Options: alert and let humans decide, auto-reconcile (reapply code), or in strict shops, auto-revert external changes. Tools: Spacelift, env0, driftctl.</p>
+<p><strong>Q11. What's the tradeoff between many small modules vs one big module?</strong>
+Small modules: high reusability, clear contracts, slow due to many state locks. Big modules: faster, but duplicated logic across envs, larger blast radius. Rule: group by <strong>lifecycle</strong> — things that change together go together.</p>
+<p><strong>Q12. How do you make an Ansible task idempotent when running a shell command?</strong>
+Prefer a native module. If you must <code>command</code>/<code>shell</code>, add a guard:</p>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">name</span>:<span style="color: #BBB"> </span>Enable repo
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">ansible.builtin.command</span>:<span style="color: #BBB"> </span>dnf config-manager --set-enabled crb
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">args</span>:
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">creates</span>:<span style="color: #BBB"> </span>/etc/yum.repos.d/.crb-enabled<span style="color: #BBB">    </span><span style="color: #60A0B0; font-style: italic"># skip if file exists</span>
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">changed_when</span>:<span style="color: #BBB"> </span>false<span style="color: #BBB">                          </span><span style="color: #60A0B0; font-style: italic"># or compute from stdout/rc</span>
+</code></pre></div>
+
+<p><code>creates:</code> / <code>removes:</code> give idempotency for arbitrary commands.</p>
+<p><strong>Q13. How do you share variables across plays and roles?</strong>
+Precedence (low → high): <code>defaults/main.yml</code> (role) → <code>group_vars/all</code> → <code>group_vars/&lt;group&gt;</code> → <code>host_vars/&lt;host&gt;</code> → <code>vars/</code> → <code>-e</code> (extra-vars, highest). Keep sensitive values in <code>vault_*</code> vars and reference via indirection.</p>
+<p><strong>Q14. How do you parallelize Ansible across hundreds of hosts?</strong>
+<code>forks: 50</code> (or more) in <code>ansible.cfg</code>. Use <code>strategy: free</code> to let hosts proceed independently (non-synchronized plays). <code>serial: 10%</code> for rolling updates to a fleet (batch size for blue/green-style rollouts).</p>
+<p><strong>Q15. What's the difference between <code>ansible.builtin.copy</code> and <code>template</code>?</strong>
+<code>copy</code> transfers a static file. <code>template</code> renders a Jinja2 template on the controller before transfer. Use <code>template</code> whenever the file depends on variables/facts.</p>
+<p><strong>Q16. How do you encrypt and rotate Vault secrets?</strong>
+<code>ansible-vault rekey vars/secret.yml --new-vault-password-file new.txt</code>. For hands-off: use <strong>Vault IDs</strong> so different files use different keys (<code>--vault-id prod@~/.pass</code>); integrate with HashiCorp Vault via the <code>community.hashi_vault</code> collection to avoid storing secrets in Git at all.</p>
+<p><strong>Q17. How do you make a playbook safer to re-run?</strong>
+- <code>--check --diff</code> first.
+- Use handlers for restarts (so only real changes restart services).
+- <code>validate:</code> on <code>template:</code>/<code>copy:</code> for config files (sshd, nginx).
+- <code>serial:</code> + health checks between batches.
+- Tag tasks (<code>tags: ['patching']</code>) so you can run a subset.</p>
+<p><strong>Q18. What's the difference between <code>import_role</code> / <code>include_role</code> / <code>roles:</code>?</strong>
+- <code>roles:</code> at play level — included statically at parse time.
+- <code>import_role</code> (static) — evaluated once, inherits tags.
+- <code>include_role</code> (dynamic) — evaluated at task time; allows loops and conditional role inclusion; tags work differently.</p>
+<p><strong>Q19. How do you test a role?</strong>
+<strong>Molecule</strong>: spins up a container/VM, converges the role, runs <code>verify</code> (Testinfra / Ansible asserts), destroys. Add idempotence check (second run must report 0 changed). Wire into CI.</p>
+<p><strong>Q20. How do you decide between a Packer+baked AMI approach vs configuring at boot with Ansible?</strong>
+Baked AMI = immutable, instant boot, deterministic — better for autoscaling, large fleets, prod. Boot-time Ansible = flexible, no bake pipeline, fine for small/dev. Hybrid: bake a "golden base" AMI, use Ansible/cloud-init for last-mile per-instance config.</p>
+<hr>
+<h3 id="advanced-troubleshooting-architecture-20-questions">Advanced — Troubleshooting &amp; Architecture (20 Questions)</h3>
+<p><strong>Q1. <code>terraform apply</code> destroyed your production RDS. Walk through how and how to prevent it.</strong>
+Likely cause: an attribute change (e.g., <code>engine_version</code> downgrade, <code>name</code> change, or <code>allocated_storage</code> conflict) forced a replace; Terraform's default is destroy-then-create.
+Prevent:
+- <code>lifecycle { prevent_destroy = true }</code> on critical resources.
+- <code>create_before_destroy = true</code> where replace is unavoidable.
+- <code>plan</code> output review — never auto-approve prod.
+- Protect with service-level backups (automated snapshots + cross-region).
+- Use <code>terraform plan -detailed-exitcode</code> in CI; <code>-replace=</code> to be explicit when a replace is intended.</p>
+<p><strong>Q2. State file was accidentally deleted. Recovery plan?</strong>
+If the bucket has <strong>versioning</strong> → restore the last <code>terraform.tfstate</code> version. If DynamoDB lock table is intact but state is truly gone: rebuild via <code>terraform import</code> for every resource (long). Mitigations: S3 versioning + MFA delete + cross-region replication for the state bucket; hourly snapshot via backup job. Never rely on the local <code>.tfstate.backup</code>.</p>
+<p><strong>Q3. Two teams applied conflicting changes simultaneously. How did it happen with locking?</strong>
+Possibilities: lock table doesn't exist (locking silently disabled — CHECK <code>DynamoDB</code> entry at apply start), the backend wasn't configured with <code>dynamodb_table</code>, or someone ran <code>terraform force-unlock</code> while another apply was in flight. Fix: audit all state backends for <code>dynamodb_table</code>, enable CloudTrail on the lock table, review who can <code>force-unlock</code> (restrict IAM), add pre-apply check that verifies lock is held.</p>
+<p><strong>Q4. A <code>terraform plan</code> output in CI is enormous and reviewers can't spot issues. How do you improve signal?</strong>
+- Split modules so each PR touches one domain.
+- Use <code>-target</code> only in exceptional cases (don't make it a habit — causes state drift).
+- Policy-as-code (<strong>OPA/Conftest, Sentinel, Checkov, tfsec</strong>) to assert invariants and block risky diffs.
+- Post structured plan summaries (<code>terraform-plan-summary</code>, Atlantis, Spacelift) instead of raw text.
+- Separate "additive" changes (safe) from "destroy" changes (dangerous) in review.</p>
+<p><strong>Q5. A module version bump caused unplanned changes across 30 envs. Prevention?</strong>
+- Pin exact module version per env (<code>?ref=v1.4.2</code>).
+- Promote module versions through a release train: bump in <code>dev</code> → <code>stage</code> → <code>prod</code> across days, not simultaneously.
+- Publish release notes with breaking changes highlighted.
+- CI test harness that applies the new module version against a throwaway sandbox before promotion.</p>
+<p><strong>Q6. Terraform shows a perpetual diff on a resource even though you haven't changed anything. Why?</strong>
+Common causes:
+- Provider bug / out-of-band mutation (auto-scaling changed <code>desired_capacity</code>).
+- Tag computed by cloud (e.g., <code>aws:autoscaling:groupName</code>).
+- Sorted vs unsorted lists (Terraform sees order changes as diff).
+Fixes: <code>lifecycle { ignore_changes = [tags["X"], desired_capacity] }</code>; convert list → set; file a provider issue; use <code>sort()</code> in locals.</p>
+<p><strong>Q7. Backend migration (local → S3) — safe procedure?</strong>
+1. Add the <code>backend "s3"</code> block.
+2. <code>terraform init</code> — TF detects local state, prompts to migrate; confirm.
+3. Verify by running <code>terraform plan</code> and expecting no changes.
+4. Enable bucket versioning before migration (so you can roll back).
+5. Remove the local <code>terraform.tfstate</code> only after successful plan on the remote state.</p>
+<p><strong>Q8. Design a safe cross-account module for provisioning IAM roles.</strong>
+- Module takes <code>trusted_account_id</code>, <code>permissions_boundary_arn</code>, list of <code>attached_policy_arns</code>.
+- Enforce <code>permissions_boundary</code> on every role so delegated users can't escalate beyond it.
+- Require <code>max_session_duration</code> to be reasonable.
+- Validate inputs with <code>validation</code> blocks (<code>condition = can(regex("^arn:aws:iam::...", var.boundary))</code>).
+- Output role ARN only (no secrets).
+- Add tfsec/checkov rules to block <code>Principal = "*"</code> trust policies.
+- Guard against destroy of SSO/break-glass roles via <code>prevent_destroy</code>.</p>
+<p><strong>Q9. How do you handle Terraform for Kubernetes vs GitOps?</strong>
+Use Terraform to provision the <strong>cluster + cluster-scoped infra</strong> (nodegroups, IRSA/Workload Identity, cert-manager via helm, Argo CD install). Use <strong>GitOps (Argo CD / Flux)</strong> for in-cluster applications. Boundary = "things created with the cluster" vs "things deployed to the cluster." Don't let Terraform own both — reconciliation fights.</p>
+<p><strong>Q10. Terragrunt or vanilla Terraform at scale?</strong>
+Terragrunt earns its complexity when you have many envs × many stacks and want DRY backends + dependency orchestration (<code>terragrunt run-all apply</code> respects <code>dependency { config_path = ... }</code> outputs). For &lt;10 envs and &lt;5 stacks, vanilla Terraform with per-env dirs is simpler. Many teams migrate to Spacelift/env0/Terraform Cloud rather than Terragrunt in 2024+.</p>
+<p><strong>Q11. OpenTofu vs Terraform — when to migrate?</strong>
+OpenTofu is the Linux Foundation fork post-BSL. CLI drop-in (<code>tofu</code> instead of <code>terraform</code>), same HCL, same providers. Migrate when: license concerns, you want open governance, or you need features OpenTofu has first (state encryption at rest, <code>-exclude</code> flag). Keep an eye on provider parity.</p>
+<p><strong>Q12. Your Ansible playbook works sequentially but fails under <code>strategy: free</code>. Why?</strong>
+Free strategy lets hosts progress independently — tasks that implicitly depend on another host completing (e.g., "add node to cluster" only works after "cluster bootstrapped on host0") will race. Fix: pin cluster-wide setup to a <code>run_once: true</code> task on a designated host, keep <code>strategy: linear</code> for the coordination play, switch to <code>free</code> only for independent configuration plays.</p>
+<p><strong>Q13. An Ansible playbook is slow on 500 hosts. Where do you optimize first?</strong>
+- <code>forks: 100</code> and <code>ansible_pipelining=true</code> (reduces SSH round trips).
+- Enable <strong>fact caching</strong> (Redis/JSON) and <code>gather_facts: false</code> where not needed.
+- Minimize <code>with_items</code> loops over slow modules (e.g., <code>apt</code> per package → one <code>apt</code> with a list).
+- Use <code>async:</code>/<code>poll:</code> for long-running tasks.
+- Push heavy logic to <code>template:</code> once instead of many <code>lineinfile:</code> edits.
+- Molecule/profile with <code>callback: profile_tasks</code> to find the slowest tasks.</p>
+<p><strong>Q14. An Ansible role deploys fine against RHEL 8 but breaks on Ubuntu 22. Root-cause and architectural fix?</strong>
+Likely package names, service names, or paths differ. Use <code>ansible_facts['os_family']</code> conditionals or <strong>per-distro vars files</strong>:</p>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">include_vars</span>:<span style="color: #BBB"> </span><span style="color: #4070A0">"{{</span><span style="color: #BB60D5"> </span><span style="color: #4070A0">ansible_facts['distribution']</span><span style="color: #BB60D5"> </span><span style="color: #4070A0">}}.yml"</span>
+</code></pre></div>
+
+<p>Keep distro-specific truth in <code>vars/Debian.yml</code>, <code>vars/RedHat.yml</code>. Prefer the more portable modules (<code>package</code> dispatches to <code>apt</code>/<code>dnf</code> automatically). Test with Molecule matrix (multiple images).</p>
+<p><strong>Q15. How do you integrate Terraform outputs with Ansible?</strong>
+Preferred: <strong>dynamic inventory</strong> that reads AWS/Azure tags set by Terraform (so hosts appear automatically). Alternative: <code>terraform output -json &gt; inventory/tf.json</code> and a custom inventory script, or Ansible's <code>community.general.terraform</code> module to read state. Avoid hand-copying outputs.</p>
+<p><strong>Q16. Team wants to disable Terraform state locking "because it's slow". Response?</strong>
+Don't. The "slow" is milliseconds; what locking prevents is concurrent-apply state corruption that can take days to untangle. If applies are actually slow, the issue is big state files or network latency — split modules, use <code>-parallelism</code>, or move to Terraform Cloud/Spacelift with incremental state.</p>
+<p><strong>Q17. Architect an IaC supply chain with policy-as-code.</strong>
+- Code in Git; PR triggers CI.
+- <code>fmt</code>/<code>validate</code>/<code>tflint</code> for style and syntax.
+- <strong><code>tfsec</code>/<code>checkov</code></strong> security rules (no public S3, encrypted EBS/RDS, no IAM <code>*</code>).
+- <strong>OPA/Conftest</strong> or <strong>Sentinel</strong> for business policies (cost thresholds, region allow-list, mandatory tags).
+- <code>terraform plan</code> → JSON → policy engine; block on <code>deny</code>.
+- Provider version pinning + lockfile checked in CI.
+- Signed modules (module registry + checksums).
+- Audit: all applies via CI, no local apply allowed to prod (IAM enforced); CloudTrail on state bucket and lock table.</p>
+<p><strong>Q18. Your prod Terraform apply timed out mid-flight, lock held. Recovery?</strong>
+1. Check CloudTrail / provider logs — did resources actually create?
+2. If apply is truly dead (no in-flight API calls), release the lock: <code>terraform force-unlock &lt;ID&gt;</code> (only after verifying).
+3. Run <code>terraform plan</code> to see what's left; if partial resources exist, you may need <code>terraform import</code> or <code>state rm</code> to reconcile.
+4. Rerun <code>apply</code>.
+5. Root-cause: the timeout came from a slow provider API or a long-running resource (EKS cluster create: 10–20 min). Raise CI timeout, or split that into its own apply.</p>
+<p><strong>Q19. A junior deleted a resource via the cloud console; Terraform now wants to recreate it (which would wipe data). Options?</strong>
+- <code>terraform import</code> the recreated resource if possible (re-adopt).
+- If not recreatable: <code>terraform state rm</code> the original and add a <code>removed {}</code> block (lifecycle <code>destroy = false</code>) to stop managing it; rebuild data from backups.
+- Policy prevention: console write access removed; IAM denies non-SA principals from mutating tagged-TF resources (<code>aws:ResourceTag/ManagedBy=terraform</code>).</p>
+<p><strong>Q20. Design DR for IaC itself (Git, state, secrets, CI).</strong>
+- Git mirrored to a second provider (GitHub + self-hosted GitLab) and to S3 (<code>git bundle</code>).
+- State bucket: versioning + MFA delete + cross-region replication; DynamoDB lock table also cross-region or regenerable.
+- Secrets in HashiCorp Vault / cloud KMS with cross-region replication; backup unseal keys offline.
+- CI pipelines defined as code (<code>.github/workflows/*</code>, <code>Jenkinsfile</code>) — recoverable from Git.
+- Documented DR runbook: provision CI runners in DR region, re-bootstrap backend, re-apply from Git tag. Drill quarterly.</p>
+<hr>
+<p><strong>End of Module 5.</strong> Reply <strong>"Next"</strong> to continue with Module 6 — Cloud Platforms (AWS &amp; Azure + Azure DevOps).</p></body></html>

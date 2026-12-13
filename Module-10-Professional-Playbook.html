@@ -1,0 +1,834 @@
+<!doctype html><html><head><meta charset='utf-8'><title>Module 10 Professional Playbook</title>
+<style>
+  :root { --fg:#1f2328; --muted:#656d76; --accent:#0969da; --code-bg:#f6f8fa;
+          --border:#d0d7de; --heading:#0b1220; --kbd:#1f2937; }
+  * { box-sizing: border-box; }
+  html, body { margin:0; padding:0; }
+  body {
+    font-family: -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    color: var(--fg); line-height: 1.55; font-size: 11.5pt;
+    padding: 28px 44px 60px 44px;
+  }
+  h1, h2, h3, h4 { color: var(--heading); line-height: 1.25; margin-top: 1.6em; }
+  h1 { font-size: 26pt; border-bottom: 2px solid var(--border); padding-bottom: 8px; margin-top: 0; }
+  h2 { font-size: 18pt; border-bottom: 1px solid var(--border); padding-bottom: 6px; }
+  h3 { font-size: 14pt; }
+  h4 { font-size: 12pt; color: var(--accent); }
+  p  { margin: .6em 0; }
+  a  { color: var(--accent); text-decoration: none; }
+  strong { color: #111; }
+  blockquote {
+    margin: 1em 0; padding: .4em 1em; color: var(--muted);
+    border-left: 4px solid var(--border); background: #f8fafc;
+  }
+  ul, ol { padding-left: 1.4em; }
+  li { margin: .18em 0; }
+  code {
+    font-family: "Cascadia Code", Consolas, "SF Mono", Menlo, monospace;
+    background: var(--code-bg); padding: .12em .35em; border-radius: 4px;
+    font-size: 92%;
+  }
+  pre {
+    background: var(--code-bg); padding: 12px 14px; border-radius: 6px;
+    border: 1px solid var(--border); overflow-x: auto; font-size: 9.5pt; line-height: 1.45;
+    page-break-inside: avoid;
+  }
+  pre code { background: transparent; padding: 0; font-size: inherit; }
+  table {
+    border-collapse: collapse; margin: 1em 0; width: 100%; font-size: 10.5pt;
+    page-break-inside: avoid;
+  }
+  th, td { border: 1px solid var(--border); padding: 6px 10px; text-align: left; vertical-align: top; }
+  th { background: #f6f8fa; }
+  tr:nth-child(2n) td { background: #fbfcfd; }
+  hr { border: none; border-top: 1px solid var(--border); margin: 2em 0; }
+
+  /* Question headings look (bold inline) */
+  p strong:first-child { color: #0b1220; }
+
+  /* Print tweaks */
+  @page { size: A4; margin: 14mm 14mm 16mm 14mm; }
+  h1, h2, h3 { page-break-after: avoid; }
+  pre, table, blockquote { page-break-inside: avoid; }
+
+  /* Title header */
+  .doc-header {
+    border: 1px solid var(--border); border-radius: 8px;
+    padding: 14px 18px; background: linear-gradient(180deg,#f8fafc,#ffffff);
+    margin-bottom: 20px;
+  }
+  .doc-header .meta { color: var(--muted); font-size: 10pt; margin-top: 4px; }
+</style>
+</head><body><div class="doc-header"><div style="font-weight:700;font-size:14pt;">DevOps Interview Study Book &amp; Fast-Track Runbook</div><div class="meta">File: Module-10-Professional-Playbook.md</div></div><h1 id="module-10-the-devops-professional-playbook">Module 10 — The DevOps Professional Playbook</h1>
+<blockquote>
+<p>Part of the <strong>DevOps Interview Study Book &amp; Fast-Track Runbook</strong>
+Final module — the human + process side. What a DevOps/SRE engineer <em>actually does</em> day to day, how they work in cross-functional teams, run incidents, and present themselves in behavioral interviews.</p>
+</blockquote>
+<hr>
+<h2 id="table-of-contents">Table of Contents</h2>
+<ol>
+<li><a href="#1-day-to-day-operational-activities">Day-to-Day Operational Activities</a></li>
+<li><a href="#2-agile-ceremonies--a-devops-lens">Agile Ceremonies — a DevOps Lens</a></li>
+<li><a href="#3-cross-functional-team-structure">Cross-Functional Team Structure</a></li>
+<li><a href="#4-incident-management--roles-comms-severity">Incident Management — Roles, Comms, Severity</a></li>
+<li><a href="#5-post-mortems--root-cause-analysis">Post-Mortems &amp; Root Cause Analysis</a></li>
+<li><a href="#6-change-management">Change Management</a></li>
+<li><a href="#7-on-call-hygiene">On-Call Hygiene</a></li>
+<li><a href="#8-metrics-that-matter-dora--slos">Metrics That Matter (DORA + SLOs)</a></li>
+<li><a href="#9-behavioral-interview-playbook-star--25-scenarios">Behavioral Interview Playbook (STAR + 25 Scenarios)</a></li>
+<li><a href="#10-leveling--growth-guide">Leveling &amp; Growth Guide</a></li>
+</ol>
+<hr>
+<h2 id="1-day-to-day-operational-activities">1. Day-to-Day Operational Activities</h2>
+<h3 id="11-morning-ritual-first-30-min">1.1 Morning Ritual (first 30 min)</h3>
+<p>A high-performing DevOps engineer <strong>does not</strong> start the day in their inbox. Open in this order:</p>
+<ol>
+<li><strong>Status dashboards</strong> — SLO burn, error rate, latency, deploy markers from last night.</li>
+<li><strong>Alerts queue</strong> — anything active? Anything auto-resolved but worth investigating?</li>
+<li><strong>PagerDuty / on-call handoff notes</strong> — what the overnight on-call saw and did.</li>
+<li><strong>PR queue</strong> — reviews owed (your 2-hour SLA to teammates is a trust-builder).</li>
+<li><strong>Change calendar</strong> — what's deploying today; any freeze window; any CAB meeting.</li>
+<li><strong>Jira board</strong> — ticket priorities, blockers; <strong>then</strong> stand-up.</li>
+</ol>
+<h3 id="12-daily-flow-example-8h">1.2 Daily flow (example, 8h)</h3>
+<table>
+<thead>
+<tr>
+<th>Block</th>
+<th>Activity</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>09:00–09:30</td>
+<td>Morning ritual (above)</td>
+</tr>
+<tr>
+<td>09:30–09:45</td>
+<td>Stand-up</td>
+</tr>
+<tr>
+<td>09:45–11:30</td>
+<td>Deep work: current sprint ticket (code, IaC, pipeline)</td>
+</tr>
+<tr>
+<td>11:30–12:00</td>
+<td>Code / IaC reviews for teammates</td>
+</tr>
+<tr>
+<td>13:00–14:30</td>
+<td>Deep work continued</td>
+</tr>
+<tr>
+<td>14:30–15:30</td>
+<td>Cross-team sync (platform roadmap / incident follow-up / arch review)</td>
+</tr>
+<tr>
+<td>15:30–16:30</td>
+<td>Ops rotation: tickets, cost audit, documentation, runbook updates</td>
+</tr>
+<tr>
+<td>16:30–17:00</td>
+<td>Shutdown: close PRs, write EOD note, rotate on-call context</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Rule:</strong> protect 2 contiguous deep-work blocks per day. Context switching is the #1 killer of ticket throughput.</p>
+<h3 id="13-weekly-cadence">1.3 Weekly Cadence</h3>
+<table>
+<thead>
+<tr>
+<th>Day</th>
+<th>Focus</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Mon</td>
+<td>Sprint planning + prioritization; review last week's incident actions</td>
+</tr>
+<tr>
+<td>Tue–Thu</td>
+<td>Deep work + reviews</td>
+</tr>
+<tr>
+<td>Fri</td>
+<td>Retrospective (if end of sprint); game-days / chaos drills; documentation day</td>
+</tr>
+<tr>
+<td>Weekly</td>
+<td>30 min cost-review; 30 min security-posture review (IAM Access Analyzer, CVE queue)</td>
+</tr>
+<tr>
+<td>Monthly</td>
+<td>DR failover drill (rotate across teams); runbook audit; on-call post-mortem; SLO review</td>
+</tr>
+<tr>
+<td>Quarterly</td>
+<td>Access review (who has prod?); vendor review; backlog grooming; career-growth 1:1</td>
+</tr>
+</tbody>
+</table>
+<h3 id="14-typical-ticket-categories-log-them-this-is-your-proof-of-impact">1.4 Typical ticket categories (log them — this is your proof of impact)</h3>
+<ul>
+<li><strong>Reliability work</strong> (toil reduction, automation, SLO improvement)</li>
+<li><strong>Feature-enabling</strong> (pipeline, infra for new service)</li>
+<li><strong>Security</strong> (CVE remediation, IAM hardening, policy)</li>
+<li><strong>Cost</strong> (right-sizing, shutdown of unused)</li>
+<li><strong>Observability</strong> (new dashboards, alerts, SLOs)</li>
+<li><strong>Developer experience</strong> (self-service tooling, docs)</li>
+<li><strong>Incident response</strong> (reactive)</li>
+</ul>
+<p>Healthy mix: ≥50% proactive (reliability + feature-enabling + DX); ≤30% reactive (incidents + toil); ~20% innovation (platform improvements). If reactive &gt;50%, you're drowning — escalate.</p>
+<hr>
+<h2 id="2-agile-ceremonies-a-devops-lens">2. Agile Ceremonies — a DevOps Lens</h2>
+<h3 id="21-sprint-cadence-2-week-default">2.1 Sprint cadence (2-week default)</h3>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code>Sprint Planning  →  Daily Stand-ups × 10  →  Mid-sprint Grooming  →  Sprint Review (demo)  →  Retrospective
+</code></pre></div>
+
+<h3 id="22-ceremonies-what-good-looks-like">2.2 Ceremonies — what good looks like</h3>
+<table>
+<thead>
+<tr>
+<th>Ceremony</th>
+<th>Purpose</th>
+<th>DevOps engineer's job</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Sprint Planning</strong> (2h)</td>
+<td>Commit to the next 2 weeks' work</td>
+<td>Bring capacity (incl. on-call burden); size tickets with acceptance criteria; raise cross-team dependencies</td>
+</tr>
+<tr>
+<td><strong>Stand-up</strong> (≤15 min)</td>
+<td>Sync, unblock</td>
+<td>3 answers: yesterday / today / blockers. Not status theater</td>
+</tr>
+<tr>
+<td><strong>Grooming / Refinement</strong> (1h, mid-sprint)</td>
+<td>Prepare the next sprint's backlog</td>
+<td>Add acceptance + "Definition of Ready" items (runbook, SLI, on-call doc)</td>
+</tr>
+<tr>
+<td><strong>Sprint Review</strong> (1h)</td>
+<td>Demo done work</td>
+<td>Show pipeline/dashboard/IaC diff; measurable impact</td>
+</tr>
+<tr>
+<td><strong>Retrospective</strong> (1h)</td>
+<td>Continuous improvement</td>
+<td>One concrete action item per retro, owned &amp; dated — track it</td>
+</tr>
+</tbody>
+</table>
+<h3 id="23-definition-of-ready-dor-devops-additions">2.3 Definition of Ready (DoR) — DevOps additions</h3>
+<p>A ticket is <strong>ready to pull</strong> only if:
+- Acceptance criteria written
+- Impacted services identified
+- <strong>SLO impact assessed</strong> (does this risk the error budget?)
+- <strong>Rollback plan</strong> stated
+- Test plan (incl. canary strategy)
+- Runbook stub created or linked</p>
+<h3 id="24-definition-of-done-dod-devops-additions">2.4 Definition of Done (DoD) — DevOps additions</h3>
+<p>A ticket is <strong>done</strong> only when:
+- Code merged + CI green
+- IaC applied; drift check clean
+- Dashboards + alerts updated
+- Runbook updated (if behavior changed)
+- Documentation updated
+- Deployed to stage; soak clean; prod deploy scheduled
+- Metrics post-deploy confirm expected behavior</p>
+<h3 id="25-story-points-and-velocity-use-with-care">2.5 Story points and velocity — use with care</h3>
+<p>Velocity is an <strong>internal planning aid</strong>, not a performance metric. If leaders start tracking velocity as productivity, teams will inflate estimates. Prefer <strong>cycle time</strong> (idea → prod) and <strong>DORA metrics</strong> for improvement.</p>
+<hr>
+<h2 id="3-cross-functional-team-structure">3. Cross-Functional Team Structure</h2>
+<h3 id="31-team-topologies-skelton-pais-the-modern-model">3.1 Team Topologies (Skelton &amp; Pais) — the modern model</h3>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code>┌────────────────────────────────────────────────────────────┐
+│  Stream-aligned teams                                      │
+│   (own a product/service end-to-end: dev + test + deploy)  │
+└──────────┬────────────────┬────────────────┬───────────────┘
+           │ interacts via  │                │
+           │ X-as-a-Service │                │
+           ▼                ▼                ▼
+┌───────────────┐  ┌──────────────┐  ┌──────────────────────┐
+│ Platform team │  │ Enabling team│  │ Complicated-subsystem│
+│ (self-service │  │ (coaches,    │  │ team (DB internals,  │
+│  infra/CI/CD) │  │  short-term) │  │  ML models, mesh)    │
+└───────────────┘  └──────────────┘  └──────────────────────┘
+</code></pre></div>
+
+<ul>
+<li><strong>Stream-aligned team</strong> — a feature team that fully owns one product stream. "You build it, you run it."</li>
+<li><strong>Platform team</strong> — provides <em>self-service</em> infra, pipelines, observability. <strong>Not</strong> a ticket queue. Treats the platform as a product; stream teams are customers.</li>
+<li><strong>Enabling team</strong> — short-lived, upskills stream teams (e.g., "introduce observability to all services in Q3").</li>
+<li><strong>Complicated-subsystem team</strong> — deep expertise required (ML, DBs, security).</li>
+</ul>
+<p>Interaction modes: <strong>Collaboration</strong> (brief), <strong>X-as-a-Service</strong>, <strong>Facilitating</strong> (coaching). Explicit modes reduce friction.</p>
+<h3 id="32-roles-you-will-work-with">3.2 Roles you will work with</h3>
+<table>
+<thead>
+<tr>
+<th>Role</th>
+<th>What they care about</th>
+<th>How to work with them</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Software Engineer</strong></td>
+<td>Shipping features, developer velocity</td>
+<td>Give them self-service, not tickets; invest in DX</td>
+</tr>
+<tr>
+<td><strong>QA / Test Engineer</strong></td>
+<td>Quality, test coverage, flake rate</td>
+<td>Bring them into pipeline design; shift-left tests</td>
+</tr>
+<tr>
+<td><strong>Security (SecOps/AppSec)</strong></td>
+<td>CVEs, policy, audit, incidents</td>
+<td>Partner, don't police. Automate their policies as code</td>
+</tr>
+<tr>
+<td><strong>Product Manager</strong></td>
+<td>Customer outcomes, roadmap</td>
+<td>Translate reliability into business value (uptime → revenue retained)</td>
+</tr>
+<tr>
+<td><strong>Engineering Manager</strong></td>
+<td>Team throughput, growth</td>
+<td>Weekly 1:1; raise cross-team blockers early</td>
+</tr>
+<tr>
+<td><strong>SRE</strong></td>
+<td>SLOs, error budget, toil</td>
+<td>Shared language. Collaborate on PMs.</td>
+</tr>
+<tr>
+<td><strong>Data Engineer / ML Platform</strong></td>
+<td>Pipelines, feature stores</td>
+<td>They'll want elastic compute; help them cost-manage</td>
+</tr>
+</tbody>
+</table>
+<h3 id="33-devops-sre-platform-engineer-whats-the-difference">3.3 DevOps / SRE / Platform Engineer — what's the difference?</h3>
+<table>
+<thead>
+<tr>
+<th>Role</th>
+<th>Focus</th>
+<th>Typical day</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>DevOps Engineer</strong></td>
+<td>CI/CD, IaC, cloud, deployments, tooling across teams</td>
+<td>Build pipelines, shepherd releases, triage incidents</td>
+</tr>
+<tr>
+<td><strong>SRE</strong></td>
+<td>Reliability of specific services, SLOs, error budgets, on-call</td>
+<td>Investigate latency, write runbooks, chair incidents</td>
+</tr>
+<tr>
+<td><strong>Platform Engineer</strong></td>
+<td>Internal developer platform as product</td>
+<td>Build self-service portals, golden paths, SDKs</td>
+</tr>
+</tbody>
+</table>
+<p>In small orgs these roles blur. In large orgs they're distinct teams. Know which hat you're wearing on any given project.</p>
+<h3 id="34-raci-put-this-on-every-initiative">3.4 RACI — put this on every initiative</h3>
+<table>
+<thead>
+<tr>
+<th>Task</th>
+<th>Responsible</th>
+<th>Accountable</th>
+<th>Consulted</th>
+<th>Informed</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Design the CI pipeline</td>
+<td>DevOps eng</td>
+<td>EM</td>
+<td>Dev, SecOps</td>
+<td>Product</td>
+</tr>
+<tr>
+<td>Approve prod deploy</td>
+<td>Release eng</td>
+<td>Eng Lead</td>
+<td>SRE</td>
+<td>PM, Support</td>
+</tr>
+<tr>
+<td>Root-cause on incident</td>
+<td>Incident Commander</td>
+<td>EM</td>
+<td>SRE, SMEs</td>
+<td>Leadership</td>
+</tr>
+<tr>
+<td>Rotate a secret</td>
+<td>SRE</td>
+<td>SecOps</td>
+<td>Service owner</td>
+<td>Audit</td>
+</tr>
+</tbody>
+</table>
+<p>Clear RACI avoids the two classic failure modes: <em>nobody owns it</em> and <em>everyone says yes but nobody acts</em>.</p>
+<hr>
+<h2 id="4-incident-management-roles-comms-severity">4. Incident Management — Roles, Comms, Severity</h2>
+<h3 id="41-severity-levels-adjust-to-your-org-be-consistent">4.1 Severity levels (adjust to your org — be consistent)</h3>
+<table>
+<thead>
+<tr>
+<th>Sev</th>
+<th>Definition</th>
+<th>Response</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Sev 1</strong></td>
+<td>Full outage or data loss; user-visible</td>
+<td>Page on-call; incident channel; exec notified; 15-min comms cadence</td>
+</tr>
+<tr>
+<td><strong>Sev 2</strong></td>
+<td>Degraded for many users; SLO burning fast</td>
+<td>Page on-call; incident channel; 30-min cadence</td>
+</tr>
+<tr>
+<td><strong>Sev 3</strong></td>
+<td>Degraded for few users or non-critical system</td>
+<td>Ticket; business-hours response</td>
+</tr>
+<tr>
+<td><strong>Sev 4</strong></td>
+<td>Internal only / cosmetic</td>
+<td>Ticket; next sprint</td>
+</tr>
+</tbody>
+</table>
+<h3 id="42-incident-roles-assign-immediately">4.2 Incident roles (assign immediately)</h3>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code>  Incident Commander (IC) ─── decides, keeps timeline, runs the room
+         │
+         ├── Operations Lead  — executes mitigation (runs the kubectl)
+         ├── Communications Lead — internal/external updates on cadence
+         ├── Scribe — keeps the running doc timeline
+         └── Subject Matter Experts (SME) — pulled in as needed
+</code></pre></div>
+
+<p><strong>Rule 1:</strong> the IC does <strong>not</strong> fix the problem — they coordinate. Separate the brain from the hands.
+<strong>Rule 2:</strong> if roles aren't assigned in the first 5 minutes, the incident becomes a mob.</p>
+<h3 id="43-war-room-protocol-first-15-minutes">4.3 War-room protocol (first 15 minutes)</h3>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code>  T+0:00  Alert fires / report arrives
+  T+0:02  On-call acknowledges, opens incident channel, pings IC role
+  T+0:05  IC declares severity, assigns roles, starts timeline doc
+  T+0:10  First mitigation attempt (rollback if recent deploy correlates)
+  T+0:15  First comms update to stakeholders (template below)
+</code></pre></div>
+
+<h3 id="44-comms-template-every-1530-min">4.4 Comms template (every 15–30 min)</h3>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code>[SEV1 — PAYMENTS OUTAGE] T+0:15
+Status:   Investigating / Mitigating / Monitoring / Resolved
+Impact:   ~40% of checkout attempts failing since 09:02 UTC
+Current:  Rolled back deploy c3d4e5 at 09:12; monitoring recovery
+Next:     Confirm error rate &lt;1% for 10 min, then declare resolved
+IC:       @jsmith   Ops: @bpark   Comms: @klee
+Next update: T+0:30
+</code></pre></div>
+
+<h3 id="45-stop-the-bleeding-before-investigating">4.5 Stop the bleeding before investigating</h3>
+<p>Order of operations in a Sev 1:
+1. <strong>Rollback</strong> if a recent deploy correlates (highest leverage; always try first).
+2. <strong>Failover</strong> to healthy region/AZ if applicable.
+3. <strong>Throttle</strong> / <strong>shed load</strong> to protect critical paths.
+4. <strong>Then</strong> investigate root cause.</p>
+<p>Don't root-cause on fire. Mitigate, then diagnose.</p>
+<h3 id="46-when-to-declare-resolved">4.6 When to declare resolved</h3>
+<ul>
+<li>Error rate back to baseline for a sustained window (≥15 min).</li>
+<li>SLO burn stopped.</li>
+<li>Monitoring returns to green.</li>
+<li>Users / support confirm no new reports.</li>
+<li><strong>Document</strong> before closing the channel — memory fades fast.</li>
+</ul>
+<hr>
+<h2 id="5-post-mortems-root-cause-analysis">5. Post-Mortems &amp; Root Cause Analysis</h2>
+<h3 id="51-core-principle-blameless">5.1 Core principle: blameless</h3>
+<p>Focus on <strong>systems and conditions</strong>, not individuals. "Alice pushed a bad config" is useless. "Our pipeline allowed a config with no schema validation to reach prod; the deploy had no canary; the rollback path required manual intervention" — those are actionable.</p>
+<h3 id="52-post-mortem-template">5.2 Post-mortem template</h3>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code>Title:               &lt;short, descriptive&gt;
+Incident ID:         INC-2026-11-14-01
+Date:                2026-11-14
+Severity:            Sev 1
+Duration:            43 min (09:02–09:45 UTC)
+Author:              &lt;name&gt;
+Reviewers:           &lt;IC + Eng Lead + SRE + Product&gt;
+
+Summary (3–5 sentences):
+  What happened, impact, how it was resolved.
+
+Impact:
+  - Users affected: ~120k (65% of checkout traffic)
+  - Revenue impact: $42k (per finance calc)
+  - SLO: payments availability burned 85% of monthly budget
+  - Internal: 4 engineers on incident for 1h
+
+Timeline (UTC):
+  09:02  Deploy c3d4e5 to prod (payments-api)
+  09:04  Error rate on /checkout 2% → 48%
+  09:05  PagerDuty alert; on-call @jsmith acks
+  09:07  Incident channel opened; IC @jsmith; Ops @bpark
+  09:12  Rollback to c3d4e4 initiated
+  09:18  Error rate back to 0.3%
+  09:45  Declared resolved after 15-min stable soak
+
+Root Cause (5-Whys):
+  1. Why did /checkout fail?  → NullPointerException on new field `tax_breakdown`.
+  2. Why was `tax_breakdown` null?  → Upstream service wasn't deployed with the new schema yet.
+  3. Why were they out of sync?  → No contract test between payments and tax services.
+  4. Why no contract test?  → Dev team added the field without updating consumer tests.
+  5. Why did CI pass?  → Pipeline doesn't run cross-service integration tests on payments changes.
+
+Contributing Factors:
+  - Deploy to 100% in one shot (no canary).
+  - Alert fired at T+3 but auto-rollback not wired.
+  - Runbook for /checkout 500s was 8 months stale.
+
+What Went Well:
+  - On-call acked within 2 min.
+  - IC roles assigned immediately.
+  - Rollback took 6 min.
+
+What Went Poorly:
+  - Deployed without canary on a payments service.
+  - No contract test caught the schema drift.
+  - Stakeholder comms were late (first update at T+16 min, target is T+5).
+
+Action Items:
+  | #  | Action                                                           | Owner  | Due   | Jira    |
+  | 1  | Add consumer-driven contract tests payments↔tax                   | @chen  | 11-28 | REL-321 |
+  | 2  | Enable Argo Rollouts canary on payments-api                      | @jsmith| 12-05 | REL-322 |
+  | 3  | Wire CloudWatch alarm → CodeDeploy auto-rollback                 | @bpark | 12-10 | REL-323 |
+  | 4  | Review and update /checkout runbook                              | @klee  | 11-20 | REL-324 |
+  | 5  | Add "first comms by T+5" to incident training                    | EM     | ongoing| REL-325|
+
+Lessons Learned:
+  Short-term tactical lessons + 1–2 systemic ones that change how we work.
+</code></pre></div>
+
+<h3 id="53-classification-human-error-latent-bug-systemic">5.3 Classification: human error, latent bug, systemic?</h3>
+<ul>
+<li><strong>Human error</strong> is a symptom, not a cause. The system should make the "right thing" the easy thing.</li>
+<li><strong>Latent bug</strong> — the bug existed for a long time; a trigger finally exposed it. Action items should include preventing <em>the class</em> of bug, not just this one.</li>
+<li><strong>Systemic</strong> — pipelines, processes, tooling. The highest-leverage fixes come from here.</li>
+</ul>
+<h3 id="54-follow-through-is-the-actual-value">5.4 Follow-through is the actual value</h3>
+<p>Post-mortems without closed action items destroy trust. Track every AI in Jira, tag with <code>incident-followup</code>, review in the monthly incident review. If an AI slips twice, escalate to EM.</p>
+<h3 id="55-share-widely">5.5 Share widely</h3>
+<p>Post-mortems are learning artifacts — publish to the whole engineering org. Many great teams send a weekly "learnings from incidents" email. Normalizing openness reduces fear and improves reliability.</p>
+<hr>
+<h2 id="6-change-management">6. Change Management</h2>
+<h3 id="61-change-types">6.1 Change types</h3>
+<table>
+<thead>
+<tr>
+<th>Type</th>
+<th>When</th>
+<th>Approval</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Standard</strong></td>
+<td>Pre-approved low-risk patterns (repeated, documented)</td>
+<td>None at execution time (pre-approved as a class)</td>
+</tr>
+<tr>
+<td><strong>Normal</strong></td>
+<td>Any change outside the standard set</td>
+<td>Peer review + CAB (depending on risk)</td>
+</tr>
+<tr>
+<td><strong>Emergency</strong></td>
+<td>Fixing an incident</td>
+<td>Fast-track approval; retroactive CAB review</td>
+</tr>
+</tbody>
+</table>
+<h3 id="62-risk-scoring-lightweight">6.2 Risk scoring (lightweight)</h3>
+<p>Score each change on:
+- <strong>Blast radius</strong> (one service / tenant / all users)
+- <strong>Reversibility</strong> (instant rollback / data change / irreversible)
+- <strong>Novelty</strong> (standard pattern / new mechanism)
+- <strong>Timing</strong> (business hours / off-hours / peak)</p>
+<p>High score → requires canary + extra reviewer + change window.</p>
+<h3 id="63-change-calendar-freeze-windows">6.3 Change calendar + freeze windows</h3>
+<ul>
+<li>Published calendar visible to all teams (ical / Confluence).</li>
+<li><strong>Freeze windows</strong> before major events (Black Friday, product launch, exec demos). Only emergency changes allowed.</li>
+<li>Exceptions require VP sign-off; auto-log in CR system.</li>
+</ul>
+<hr>
+<h2 id="7-on-call-hygiene">7. On-Call Hygiene</h2>
+<h3 id="71-healthy-on-call-shape">7.1 Healthy on-call shape</h3>
+<ul>
+<li><strong>Rotation size</strong> ≥ 6 people → ≤1 primary week in 6.</li>
+<li><strong>Primary + Secondary</strong> → secondary covers if primary unresponsive 10 min.</li>
+<li><strong>Follow-the-sun</strong> across regions if possible → no 3 a.m. pages.</li>
+<li><strong>Pages per week per engineer</strong> target: ≤ 2. If routinely higher, it's a reliability problem, not a staffing problem.</li>
+<li><strong>Compensation</strong> — time back (next day off), overtime, or stipend. Burnout erodes the whole team.</li>
+</ul>
+<h3 id="72-handoff-protocol-end-of-shift">7.2 Handoff protocol (end of shift)</h3>
+<p>Daily (or weekly) write-up:</p>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code>Active incidents: none
+Follow-ups: #INC-14 awaiting rollback PR; SLO burn on orders at 40% MTD
+Noisy alerts this week: NodeDiskPressure x12 (ticket REL-301 to tune threshold)
+Risky deploys ahead: payments v2.4 Thursday
+</code></pre></div>
+
+<p>Verbal / Slack handoff to oncoming on-call. No surprises.</p>
+<h3 id="73-pager-hygiene-rules">7.3 Pager hygiene rules</h3>
+<ul>
+<li>Every page must be <strong>actionable</strong>. If you can't do anything about it, delete or demote it.</li>
+<li>Every page must have a <strong>runbook URL</strong> in annotations.</li>
+<li>Weekly on-call review: silence/fix/delete noisy alerts.</li>
+<li>Track <strong>Mean Time To Acknowledge (MTTA)</strong> and <strong>Mean Time To Resolution (MTTR)</strong> per severity.</li>
+</ul>
+<hr>
+<h2 id="8-metrics-that-matter-dora-slos">8. Metrics That Matter (DORA + SLOs)</h2>
+<h3 id="81-dora-four">8.1 DORA Four</h3>
+<table>
+<thead>
+<tr>
+<th>Metric</th>
+<th>Elite</th>
+<th>High</th>
+<th>Medium</th>
+<th>Low</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Deployment Frequency</strong></td>
+<td>On demand (many/day)</td>
+<td>Daily–weekly</td>
+<td>Weekly–monthly</td>
+<td>Monthly+</td>
+</tr>
+<tr>
+<td><strong>Lead Time for Changes</strong></td>
+<td>&lt;1 hour</td>
+<td>1 day–1 week</td>
+<td>1 week–1 month</td>
+<td>1+ month</td>
+</tr>
+<tr>
+<td><strong>Change Failure Rate</strong></td>
+<td>0–15%</td>
+<td>16–30%</td>
+<td>16–30%</td>
+<td>46–60%</td>
+</tr>
+<tr>
+<td><strong>MTTR</strong></td>
+<td>&lt;1 hour</td>
+<td>&lt;1 day</td>
+<td>&lt;1 week</td>
+<td>1 week–1 month</td>
+</tr>
+</tbody>
+</table>
+<p>Measure them. Share them. Improve them in that order.</p>
+<h3 id="82-slo-review-cadence">8.2 SLO review cadence</h3>
+<ul>
+<li><strong>Weekly</strong>: are we burning budget? Why?</li>
+<li><strong>Monthly</strong>: did we burn monthly budget? Trigger reliability work if close.</li>
+<li><strong>Quarterly</strong>: are these SLOs still right? Are users still happy / unhappy? Recalibrate.</li>
+</ul>
+<h3 id="83-platform-success-metrics-if-youre-a-platform-team">8.3 Platform success metrics (if you're a platform team)</h3>
+<ul>
+<li><strong>Developer satisfaction</strong> (NPS / surveys)</li>
+<li><strong>Lead time per team</strong> (median)</li>
+<li><strong>Self-service adoption</strong> (% of workflows done without platform-team tickets)</li>
+<li><strong>Toil hours spent by platform team</strong> (goal: declining)</li>
+<li><strong>Golden-path adoption</strong> (% of services on the paved road)</li>
+</ul>
+<hr>
+<h2 id="9-behavioral-interview-playbook-star-25-scenarios">9. Behavioral Interview Playbook (STAR + 25 Scenarios)</h2>
+<h3 id="91-star-format">9.1 STAR format</h3>
+<ul>
+<li><strong>S</strong>ituation — brief context (1–2 sentences).</li>
+<li><strong>T</strong>ask — your specific responsibility.</li>
+<li><strong>A</strong>ction — what <em>you</em> did (not "we"). Technical detail welcome.</li>
+<li><strong>R</strong>esult — outcome, measurable. Lessons learned.</li>
+</ul>
+<p>Keep each story to ~2 minutes. Interviewers lose attention after 3.</p>
+<h3 id="92-prepare-68-stories-that-cover-these-themes">9.2 Prepare 6–8 stories that cover these themes</h3>
+<ol>
+<li>A production incident you led.</li>
+<li>A conflict with another engineer/team you resolved.</li>
+<li>A time you disagreed with a technical decision and how you handled it.</li>
+<li>A time you failed and what you learned.</li>
+<li>A time you simplified a complex system.</li>
+<li>A time you mentored someone or improved a team's practice.</li>
+<li>A time you had to push back on a stakeholder.</li>
+<li>A time you shipped something with imperfect information.</li>
+</ol>
+<p>Each story should hit multiple themes — you don't need 25 stories, you need 6–8 rich ones.</p>
+<h3 id="93-25-behavioral-scenarios-with-model-answers">9.3 25 Behavioral scenarios with model answers</h3>
+<p><strong>Q1. Tell me about the most serious production incident you've handled.</strong>
+STAR: payments outage at 09:02 (S); on-call primary (T); declared Sev 1, assigned IC immediately, correlated to deploy c3d4e5, triggered rollback, coordinated comms (A); recovered in 43 min, $42k revenue impact bounded, led the post-mortem driving 5 action items including canary + contract tests (R). <strong>Lesson:</strong> stop the bleeding first, root-cause second; the best mitigation is often the last thing you deployed.</p>
+<p><strong>Q2. Tell me about a time you disagreed with your manager's technical decision.</strong>
+S: proposed Kubernetes for a project my EM wanted on raw EC2. T: lead engineer, but the call was theirs. A: wrote a two-column trade-off doc (cost, ops, hiring, velocity), met 1:1 to walk through, acknowledged their concerns, offered a compromise (start on ECS Fargate, migrate to EKS at $X scale). R: EM agreed to ECS; we migrated 18 months later with zero rework. <strong>Lesson:</strong> disagree in writing with evidence; always leave room for your boss to change their mind without losing face.</p>
+<p><strong>Q3. Describe a time you had to make a decision with incomplete information.</strong>
+S: evening production latency spike, no clear cause, Black Friday eve. T: on-call primary. A: rolled back the last deploy despite thin evidence (a known-recent change is the highest-prior hypothesis), monitored, prepared a second rollback target. Latency recovered. R: later confirmed root cause was the deploy (connection-pool regression). <strong>Lesson:</strong> bias toward reversible action during incidents.</p>
+<p><strong>Q4. Tell me about a time you failed.</strong>
+S: shipped a config change that took production down for 12 min. T: owning the change. A: didn't use a canary because "it's just a config"; detected via user reports, not alerts (coverage gap). R: 12-min outage; led post-mortem, added config-change canary gating, improved alerting. <strong>Lesson:</strong> "it's just config" is where incidents come from. Treat config changes with the same gates as code.</p>
+<p><strong>Q5. How do you deal with ambiguity?</strong>
+A: Clarify the goal in writing with the stakeholder; decompose into small reversible steps; ship the simplest useful thing in week 1 to force information. <strong>Example:</strong> when asked to "make our deploys faster" I measured cycle time per stage, identified the longest stage, fixed it, repeated. 50% reduction in 6 weeks.</p>
+<p><strong>Q6. Tell me about a cross-team project you led.</strong>
+S: rolling SSO out to 15 teams' tooling. A: ran a kickoff explaining <em>why</em> (security + DX), published a per-team migration guide, offered office hours, tracked progress on a public dashboard, celebrated wins in all-hands. R: 13 of 15 migrated in Q2; the last 2 had legit blockers I escalated to leadership. <strong>Lesson:</strong> transparency + help &gt; mandates.</p>
+<p><strong>Q7. Describe a time you had to push back on a product manager.</strong>
+S: PM wanted a feature in prod Friday afternoon before a holiday weekend. A: explained the asymmetric risk, offered Tue as alternative with full canary + on-call support, agreed to a Monday morning launch if an urgent fix was needed. R: shipped Tuesday without incident; built trust that "no" comes with a "here's how we can".</p>
+<p><strong>Q8. How do you handle being wrong in a code review?</strong>
+A: thank the reviewer explicitly, change the code, note the pattern in my own checklist so I don't repeat. Being right is cheap; being correctable is a career asset.</p>
+<p><strong>Q9. Describe your approach to on-call.</strong>
+A: I treat every page as a signal about the system. Weekly review: silence/fix/delete noisy alerts; convert one top toil into automation per month; keep runbook URLs in annotations fresh. Measure MTTA/MTTR per service.</p>
+<p><strong>Q10. Tell me about a time you automated something painful.</strong>
+S: our deploy runbook was a 23-step Confluence page. A: codified every step into a <code>deploy.sh</code>, added dry-run, added CI linting, promoted it to a reusable GitHub Action. R: deploys went from 45 min manual to 6 min automated; new engineers productive in days; zero manual steps now in prod.</p>
+<p><strong>Q11. How do you learn a new technology quickly?</strong>
+A: build the smallest working example (<code>hello world → something real</code>), read the architecture docs, find a production horror story to study, teach it to someone. Timebox: one week to usable, four weeks to opinionated.</p>
+<p><strong>Q12. Describe a time you mentored someone.</strong>
+S: new grad joined the SRE team. A: paired for first week on a real ticket (not a toy); set up 1:1 with 3 goals per 30/60/90 days; introduced them to incident shadowing before primary on-call. R: they led an incident in month 4 and are now a senior engineer.</p>
+<p><strong>Q13. How do you balance reliability work vs feature work?</strong>
+A: Error budget. When burning fast, feature work pauses and reliability projects get prioritized. When budget is healthy, we spend it on bold feature velocity. The point of SLOs is to make that tradeoff explicit and data-driven.</p>
+<p><strong>Q14. Tell me about a time you worked with a difficult teammate.</strong>
+S: senior engineer blocked PRs with pedantic comments. A: 1:1 conversation framed around shared goal (quality), proposed we split review focus (I: code, them: architecture), agreed on turnaround SLA. R: review cycle time dropped 60%; relationship improved. <strong>Lesson:</strong> most "difficult" people are frustrated about something fixable; start with curiosity.</p>
+<p><strong>Q15. Describe a time you convinced leadership to invest in reliability.</strong>
+S: on-call burnout was rising, no slack for feature work. A: built a dashboard tying PagerDuty volume → engineer hours → revenue cost of incidents; proposed a reliability sprint with specific ROI. R: EM funded 3 sprints; incidents dropped 40%; on-call hours halved.</p>
+<p><strong>Q16. How do you decide when a service is "production-ready"?</strong>
+A: checklist — SLOs defined, dashboards + alerts live, runbook written, on-call rotation set, DR plan tested, security review done, cost tagged, documentation published. No checklist, no production. Cutting corners here always costs 10× later.</p>
+<p><strong>Q17. Tell me about a time you had to deliver bad news.</strong>
+S: discovered a pipeline misconfiguration leaked internal data to a partner for 3 days. A: alerted security + legal in 15 min, documented scope and timeline, drafted customer notification with legal, led the technical remediation in parallel. R: notified partners within 24 h; no data was retained improperly; built a classification scanner into the pipeline so it can't happen again. <strong>Lesson:</strong> bad news doesn't improve with time.</p>
+<p><strong>Q18. How do you decide what to automate?</strong>
+A: anything I've done 3 times, or that I would do more than quarterly, or that is risky to do manually. Compute <code>(frequency × time × error-rate) &gt; (automation cost + maintenance)</code>. Prefer <strong>self-service for others</strong> over <strong>tools for me</strong>.</p>
+<p><strong>Q19. How do you measure your own impact?</strong>
+A: DORA metrics for the team; SLO improvement per service I own; toil hours reduced; developer NPS for platform work; incidents prevented (counter-factual, but defensible via trend data). Not lines of code, not ticket count.</p>
+<p><strong>Q20. Tell me about a time you changed your mind on something you felt strongly about.</strong>
+S: argued hard for self-hosted Jenkins over GitHub Actions. A: ran a 3-month pilot of GH Actions on a real team, measured maintenance hours + security findings. R: data showed GH Actions won; wrote the migration plan and led it. <strong>Lesson:</strong> run the experiment that could prove you wrong.</p>
+<p><strong>Q21. What's your biggest weakness?</strong>
+A: I tend to want to automate things earlier than the business case justifies. I've mitigated by writing a one-page cost/benefit before starting any automation project; if it doesn't pass, I defer. (Honest, demonstrates awareness and action; avoid clichés like "I work too hard".)</p>
+<p><strong>Q22. How do you handle an aggressive deadline you don't think is achievable?</strong>
+A: break the ask into must-have vs nice-to-have in writing; show what fits in the window + what gets cut; offer tradeoffs (quality, scope, people). If leadership still wants the full scope by the deadline, I document the risks and get written acknowledgment. Either way, no surprises later.</p>
+<p><strong>Q23. Describe a complex technical problem you solved.</strong>
+S: intermittent 502s during Kubernetes rollouts that no team could pin down. A: packet-captured on the LB during rollout, correlated with endpoint updates, hypothesized race between pod SIGTERM and endpoint deregistration, tested fix (preStop sleep + grace period), confirmed with before/after SLI. R: 502s dropped 98%; wrote internal blog post; pattern adopted cluster-wide.</p>
+<p><strong>Q24. How do you stay current in a fast-moving field?</strong>
+A: curated (not firehose) — newsletter list (TLDR DevOps, SRE Weekly), Thursday deep-dive on one topic for 2 h, quarterly hands-on project with a new tool, conference talks on x1.5. Teaching others (lightning talks) forces me to actually understand.</p>
+<p><strong>Q25. Why DevOps / SRE?</strong>
+A: I like problems at the intersection of code, people, and systems. The feedback loop — change in production, measurable impact in minutes — is addictive. And the leverage is enormous: a single good pipeline helps every engineer in the company.</p>
+<h3 id="94-questions-to-ask-them-last-10-minutes-of-interview">9.4 Questions to ask THEM (last 10 minutes of interview)</h3>
+<p>Signal intelligence by asking good questions:
+- How do you measure engineering success here? (DORA? SLOs? Something else?)
+- Walk me through the last Sev 1. What systemic fixes shipped afterwards?
+- What does on-call look like? Hours per week? Pages per shift?
+- What's the team's biggest technical debt and current plan for it?
+- How are decisions made when engineering and product disagree?
+- What would success look like for someone in this role at 6 months? 12?
+- What's one thing you'd change about how the team works today?</p>
+<hr>
+<h2 id="10-leveling-growth-guide">10. Leveling &amp; Growth Guide</h2>
+<h3 id="101-what-distinguishes-levels">10.1 What distinguishes levels</h3>
+<table>
+<thead>
+<tr>
+<th>Level</th>
+<th>Scope</th>
+<th>Behavior</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Junior (L3)</strong></td>
+<td>Owns tasks</td>
+<td>Delivers tickets with guidance; learns the stack; shadows on-call</td>
+</tr>
+<tr>
+<td><strong>Mid (L4)</strong></td>
+<td>Owns features</td>
+<td>Ships without guidance; participates in incident response; writes docs</td>
+</tr>
+<tr>
+<td><strong>Senior (L5)</strong></td>
+<td>Owns services</td>
+<td>Leads incident response; mentors juniors; makes architectural decisions</td>
+</tr>
+<tr>
+<td><strong>Staff (L6)</strong></td>
+<td>Owns platforms / cross-team</td>
+<td>Sets technical direction; influences outside own team; drives large projects</td>
+</tr>
+<tr>
+<td><strong>Principal (L7+)</strong></td>
+<td>Owns strategy</td>
+<td>Multi-year vision; coaches staff engineers; influences org</td>
+</tr>
+</tbody>
+</table>
+<p>Promotions come from <strong>scope + impact + influence</strong>, not tenure.</p>
+<h3 id="102-deliberate-practice-for-growth">10.2 Deliberate practice for growth</h3>
+<ul>
+<li><strong>Rotate</strong> across teams/domains every 18–24 months (prevents stagnation).</li>
+<li><strong>Teach</strong> — write, present, pair. Teaching 10× your learning rate.</li>
+<li><strong>Document decisions</strong> with ADRs (Architecture Decision Records) — forces clarity, creates artifacts of your thinking.</li>
+<li><strong>Shadow then lead incidents</strong> before primary on-call for a new service.</li>
+<li><strong>Read code outside your stack</strong> — a senior engineer should be able to context-switch to unfamiliar code and make sense of it.</li>
+<li><strong>Keep a brag doc</strong> — monthly wins + metrics. Promotion conversations live or die on evidence.</li>
+</ul>
+<h3 id="103-red-flags-in-your-own-trajectory">10.3 Red flags in your own trajectory</h3>
+<ul>
+<li>You're the only person who understands a critical system — <strong><em>build a bus factor of 2 immediately</em></strong>.</li>
+<li>Weeks pass where you don't learn anything new.</li>
+<li>You dread on-call for the same reasons month over month (you own the fix — do it).</li>
+<li>You're the bottleneck on reviews / approvals — delegate or document.</li>
+<li>You can't articulate in one sentence what you shipped this quarter.</li>
+</ul>
+<h3 id="104-reading-list-short-high-signal">10.4 Reading list (short, high-signal)</h3>
+<ul>
+<li><em>Site Reliability Engineering</em> — Google</li>
+<li><em>The SRE Workbook</em> — Google (practical companion)</li>
+<li><em>Accelerate</em> — Forsgren, Humble, Kim (DORA research)</li>
+<li><em>Team Topologies</em> — Skelton &amp; Pais</li>
+<li><em>The Phoenix Project</em> / <em>The Unicorn Project</em> — Gene Kim (story form)</li>
+<li><em>Designing Data-Intensive Applications</em> — Kleppmann (the "DDIA" book)</li>
+<li><em>Observability Engineering</em> — Majors, Fong-Jones, Miranda</li>
+</ul>
+<h3 id="105-the-final-rule">10.5 The final rule</h3>
+<p>Reliability is a <strong>feature</strong>, not a cost center. The DevOps engineer who can explain that to a VP in one sentence — and prove it with data — never lacks for opportunity.</p>
+<hr>
+<h2 id="end-of-study-book">End of Study Book</h2>
+<p>You now have the full ten-module <strong>DevOps Interview Study Book &amp; Fast-Track Runbook</strong>:</p>
+<ol>
+<li>Linux &amp; Networking for DevOps</li>
+<li>Shell Scripting (Bash)</li>
+<li>Version Control &amp; CI/CD (Git, GitHub Actions, Jenkins)</li>
+<li>Containers &amp; Orchestration (Docker, Compose, Kubernetes)</li>
+<li>Infrastructure as Code &amp; Config Management (Terraform &amp; Ansible)</li>
+<li>Cloud Platforms (AWS &amp; Azure + Azure DevOps)</li>
+<li>GitOps (ArgoCD with EKS &amp; AKS)</li>
+<li>SRE, Observability, Prometheus &amp; Grafana</li>
+<li>5 End-to-End Capstone Projects</li>
+<li>The DevOps Professional Playbook</li>
+</ol>
+<p><strong>Study plan suggestion:</strong> 1 module per weekday for two weeks. Day 11 = mock interview over Modules 1–4. Day 12 = mock over 5–8. Day 13 = capstone whiteboard. Day 14 = behavioral + questions-to-ask-them rehearsal.</p>
+<p>Good luck.</p></body></html>

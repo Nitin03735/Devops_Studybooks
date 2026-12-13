@@ -1,0 +1,861 @@
+<!doctype html><html><head><meta charset='utf-8'><title>Module 07 GitOps ArgoCD</title>
+<style>
+  :root { --fg:#1f2328; --muted:#656d76; --accent:#0969da; --code-bg:#f6f8fa;
+          --border:#d0d7de; --heading:#0b1220; --kbd:#1f2937; }
+  * { box-sizing: border-box; }
+  html, body { margin:0; padding:0; }
+  body {
+    font-family: -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    color: var(--fg); line-height: 1.55; font-size: 11.5pt;
+    padding: 28px 44px 60px 44px;
+  }
+  h1, h2, h3, h4 { color: var(--heading); line-height: 1.25; margin-top: 1.6em; }
+  h1 { font-size: 26pt; border-bottom: 2px solid var(--border); padding-bottom: 8px; margin-top: 0; }
+  h2 { font-size: 18pt; border-bottom: 1px solid var(--border); padding-bottom: 6px; }
+  h3 { font-size: 14pt; }
+  h4 { font-size: 12pt; color: var(--accent); }
+  p  { margin: .6em 0; }
+  a  { color: var(--accent); text-decoration: none; }
+  strong { color: #111; }
+  blockquote {
+    margin: 1em 0; padding: .4em 1em; color: var(--muted);
+    border-left: 4px solid var(--border); background: #f8fafc;
+  }
+  ul, ol { padding-left: 1.4em; }
+  li { margin: .18em 0; }
+  code {
+    font-family: "Cascadia Code", Consolas, "SF Mono", Menlo, monospace;
+    background: var(--code-bg); padding: .12em .35em; border-radius: 4px;
+    font-size: 92%;
+  }
+  pre {
+    background: var(--code-bg); padding: 12px 14px; border-radius: 6px;
+    border: 1px solid var(--border); overflow-x: auto; font-size: 9.5pt; line-height: 1.45;
+    page-break-inside: avoid;
+  }
+  pre code { background: transparent; padding: 0; font-size: inherit; }
+  table {
+    border-collapse: collapse; margin: 1em 0; width: 100%; font-size: 10.5pt;
+    page-break-inside: avoid;
+  }
+  th, td { border: 1px solid var(--border); padding: 6px 10px; text-align: left; vertical-align: top; }
+  th { background: #f6f8fa; }
+  tr:nth-child(2n) td { background: #fbfcfd; }
+  hr { border: none; border-top: 1px solid var(--border); margin: 2em 0; }
+
+  /* Question headings look (bold inline) */
+  p strong:first-child { color: #0b1220; }
+
+  /* Print tweaks */
+  @page { size: A4; margin: 14mm 14mm 16mm 14mm; }
+  h1, h2, h3 { page-break-after: avoid; }
+  pre, table, blockquote { page-break-inside: avoid; }
+
+  /* Title header */
+  .doc-header {
+    border: 1px solid var(--border); border-radius: 8px;
+    padding: 14px 18px; background: linear-gradient(180deg,#f8fafc,#ffffff);
+    margin-bottom: 20px;
+  }
+  .doc-header .meta { color: var(--muted); font-size: 10pt; margin-top: 4px; }
+</style>
+</head><body><div class="doc-header"><div style="font-weight:700;font-size:14pt;">DevOps Interview Study Book &amp; Fast-Track Runbook</div><div class="meta">File: Module-07-GitOps-ArgoCD.md</div></div><h1 id="module-7-gitops-argocd-with-eks-aks">Module 7 — GitOps (ArgoCD with EKS &amp; AKS)</h1>
+<blockquote>
+<p>Part of the <strong>DevOps Interview Study Book &amp; Fast-Track Runbook</strong>
+Structure: Fast-Track Runbook → Real-World Code Snippets → Tiered Scenario-Based Q&amp;A.</p>
+</blockquote>
+<hr>
+<h2 id="table-of-contents">Table of Contents</h2>
+<ol>
+<li><a href="#1-fast-track-runbook-cheat-sheet">Fast-Track Runbook</a>
+   - GitOps principles
+   - ArgoCD architecture, Applications, Projects, ApplicationSets
+   - App-of-Apps, sync waves, hooks
+   - Drift &amp; self-heal
+   - RBAC in Argo CD
+   - Secret management (Sealed Secrets / External Secrets / SOPS)
+   - Progressive delivery with Argo Rollouts
+   - EKS vs AKS specifics</li>
+<li><a href="#2-real-world-code-snippets">Real-World Code Snippets</a>
+   - Argo CD install values (production hardened)
+   - Root <code>app-of-apps</code>
+   - <code>ApplicationSet</code> with cluster generator (multi-cluster fan-out)
+   - Sync waves + hooks
+   - <code>AppProject</code> with RBAC restrictions
+   - Sealed Secret + <code>SealedSecrets</code> controller
+   - External Secrets (AWS Secrets Manager + Azure Key Vault)
+   - Argo Rollouts canary with <code>AnalysisTemplate</code></li>
+<li><a href="#3-tiered-scenario-based-interview-qa">Tiered Scenario-Based Q&amp;A</a> (20 / 20 / 20)</li>
+</ol>
+<hr>
+<h2 id="1-fast-track-runbook-cheat-sheet">1. Fast-Track Runbook (Cheat Sheet)</h2>
+<h3 id="11-gitops-the-four-principles-weaveworks-opengitops">1.1 GitOps — the four principles (Weaveworks / OpenGitOps)</h3>
+<ol>
+<li><strong>Declarative</strong> — the whole system described as data (YAML, Helm, Kustomize).</li>
+<li><strong>Versioned &amp; immutable</strong> — Git is the source of truth; every change is a commit.</li>
+<li><strong>Pulled automatically</strong> — a controller in the cluster pulls and converges (no CI pushes <code>kubectl apply</code>).</li>
+<li><strong>Continuously reconciled</strong> — the controller keeps actual state == declared state; drift is detected and corrected.</li>
+</ol>
+<p>Net effect: <strong>Git is the system of record</strong>. Clusters are rebuildable; audits are <code>git log</code>.</p>
+<h3 id="12-push-vs-pull-deployment">1.2 Push vs Pull deployment</h3>
+<table>
+<thead>
+<tr>
+<th>Model</th>
+<th>How</th>
+<th>Risk</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Push (CI-driven)</strong></td>
+<td>CI runs <code>kubectl apply</code> with cluster creds</td>
+<td>CI holds prod secrets, no continuous drift detection, 1-way</td>
+</tr>
+<tr>
+<td><strong>Pull (GitOps)</strong></td>
+<td>In-cluster controller watches Git + reconciles</td>
+<td>No external creds needed, drift auto-fixed, bidirectional view</td>
+</tr>
+</tbody>
+</table>
+<p>GitOps = pull model. CI's job stops at pushing an image and committing the new tag to a config repo.</p>
+<h3 id="13-argocd-architecture">1.3 ArgoCD architecture</h3>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code>                 ┌────────────── Git (manifests repo) ────────────┐
+                 │                                                │
+                 ▼                                                │
+┌───────────────────────────────┐                                 │
+│  repo-server                  │ ← renders Helm/Kustomize/plain  │
+│  (clones + templates)         │                                 │
+└───────────────────────────────┘                                 │
+          │                                                       │
+          ▼                                                       │
+┌───────────────────────────────┐    ┌──────────────────────┐     │
+│  application-controller       │───▶│  target K8s cluster  │─────┘
+│  (compares desired vs live,   │    │  (local or remote)   │  (watches via SA token)
+│   applies, prunes, self-heals)│    └──────────────────────┘
+└───────────────────────────────┘
+          │
+          ▼
+┌───────────────────────────────┐    ┌──────────────────────┐
+│  API server + UI + CLI        │    │  Redis (cache)       │
+│  (RBAC via Dex / OIDC / SSO)  │    └──────────────────────┘
+└───────────────────────────────┘
+</code></pre></div>
+
+<p>Key resources (all CRDs):
+- <strong>Application</strong> — one deployable unit (Helm chart / Kustomize dir / plain manifests) targeting one cluster/namespace.
+- <strong>ApplicationSet</strong> — template that fan-outs Applications by a <strong>generator</strong> (list, git, cluster, matrix, scm-provider).
+- <strong>AppProject</strong> — tenant boundary: allowed repos, destination clusters/namespaces, source apps, and RBAC roles.</p>
+<h3 id="14-sync-behavior-you-must-know">1.4 Sync behavior you must know</h3>
+<p>An Application has a <strong>sync policy</strong>:</p>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code><span style="color: #062873; font-weight: bold">syncPolicy</span>:
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">automated</span>:
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">prune</span>:<span style="color: #BBB">     </span>true<span style="color: #BBB">      </span><span style="color: #60A0B0; font-style: italic"># delete resources removed from Git</span>
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">selfHeal</span>:<span style="color: #BBB">  </span>true<span style="color: #BBB">      </span><span style="color: #60A0B0; font-style: italic"># revert out-of-band changes to Git state</span>
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">allowEmpty</span>:<span style="color: #BBB"> </span>false
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">retry</span>:
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">limit</span>:<span style="color: #BBB"> </span>5
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">backoff</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> duration</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">5s</span>,<span style="color: #062873; font-weight: bold"> factor</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">2</span>,<span style="color: #062873; font-weight: bold"> maxDuration</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">3m</span><span style="color: #BBB"> </span>}
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">syncOptions</span>:
+<span style="color: #BBB">    </span>-<span style="color: #BBB"> </span>CreateNamespace=true
+<span style="color: #BBB">    </span>-<span style="color: #BBB"> </span>ServerSideApply=true<span style="color: #BBB">          </span><span style="color: #60A0B0; font-style: italic"># shared ownership with controllers (recommended)</span>
+<span style="color: #BBB">    </span>-<span style="color: #BBB"> </span>PrunePropagationPolicy=foreground
+<span style="color: #BBB">    </span>-<span style="color: #BBB"> </span>ApplyOutOfSyncOnly=true
+<span style="color: #BBB">    </span>-<span style="color: #BBB"> </span>RespectIgnoreDifferences=true
+</code></pre></div>
+
+<ul>
+<li><code>automated.prune=false</code> + <code>selfHeal=false</code> → manual-only; drifts shown but not fixed.</li>
+<li><code>selfHeal=true</code> → Argo re-applies on any detected drift (every ~3 min reconcile).</li>
+<li><strong>Diff ignores</strong>: per-Application <code>ignoreDifferences</code> for fields managed by other controllers (HPA desired replicas, node-assigned fields).</li>
+</ul>
+<h3 id="15-app-of-apps-pattern">1.5 App-of-Apps pattern</h3>
+<ul>
+<li>A single root Application points to a Git directory containing many child Application manifests.</li>
+<li>Bootstrap pattern: <code>kubectl apply -f root-app.yaml</code> once → everything else flows from Git.</li>
+<li>Combine with <strong>ApplicationSets</strong> for cluster-driven fan-out (one set per cluster, generated from a cluster list).</li>
+</ul>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code>root-app (Application) ──► /apps/*.yaml  (each a child Application)
+                                 │
+                                 ├── platform/cert-manager
+                                 ├── platform/external-secrets
+                                 ├── platform/argo-rollouts
+                                 └── tenants/orders/api
+</code></pre></div>
+
+<h3 id="16-sync-waves-hooks">1.6 Sync waves &amp; hooks</h3>
+<p>Order of resource application controlled by annotations:</p>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code><span style="color: #062873; font-weight: bold">metadata</span>:
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">annotations</span>:
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">argocd.argoproj.io/sync-wave</span>:<span style="color: #BBB"> </span><span style="color: #4070A0">"-1"</span><span style="color: #BBB">          </span><span style="color: #60A0B0; font-style: italic"># lower waves apply FIRST</span>
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">argocd.argoproj.io/hook</span>:<span style="color: #BBB"> </span>PreSync<span style="color: #BBB">            </span><span style="color: #60A0B0; font-style: italic"># or Sync, PostSync, SyncFail</span>
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">argocd.argoproj.io/hook-delete-policy</span>:<span style="color: #BBB"> </span>HookSucceeded
+</code></pre></div>
+
+<p>Typical layering:
+- Wave <code>-10</code> → CRDs
+- Wave <code>-5</code>  → namespaces, RBAC, ConfigMaps/Secrets
+- Wave <code>0</code>   → application workloads
+- Wave <code>10</code>  → <code>PostSync</code> smoke tests / Job hooks</p>
+<p><code>PreSync</code> hook = DB migration Job runs before the Deployment is applied; <code>PostSync</code> = smoke test; <code>SyncFail</code> = rollback notifier.</p>
+<h3 id="17-drift-handling">1.7 Drift handling</h3>
+<ul>
+<li><strong>Detect</strong>: reconcile loop (~3 min, configurable). UI shows <code>OutOfSync</code> with field-level diff.</li>
+<li><strong>Reconcile</strong>: with <code>selfHeal=true</code>, Argo re-applies Git state automatically.</li>
+<li><strong>Ignore</strong>: <code>ignoreDifferences</code> for fields intentionally managed elsewhere (HPA, controllers writing <code>.status</code>).</li>
+<li><strong>Prune</strong>: <code>prune=true</code> deletes K8s objects no longer in Git. <strong>Guard irreplaceable resources</strong> with <code>argocd.argoproj.io/sync-options: Prune=false</code> or protect with finalizers.</li>
+</ul>
+<h3 id="18-rbac-in-argo-cd">1.8 RBAC in Argo CD</h3>
+<p>Two layers:
+1. <strong>AppProject</strong> — restricts what Applications can be created: source repos, destination clusters/namespaces, resource kinds (whitelist/blacklist).
+2. <strong>Argo CD RBAC</strong> (<code>argocd-rbac-cm</code>) — who can do what in Argo (sync, override, get, update).</p>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code><span style="color: #60A0B0; font-style: italic"># argocd-rbac-cm.yaml</span>
+<span style="color: #062873; font-weight: bold">policy.csv</span>:<span style="color: #BBB"> </span>|
+<span style="color: #BBB">  </span><span style="color: #60ADD5">p, role:tenant-dev,  applications, get,  tenants/*/*, allow</span>
+<span style="color: #BBB">  </span><span style="color: #60ADD5">p, role:tenant-dev,  applications, sync, tenants/*/*, allow</span>
+<span style="color: #BBB">  </span><span style="color: #60ADD5">p, role:tenant-dev,  applications, override, tenants/*/*, deny</span>
+<span style="color: #BBB">  </span><span style="color: #60ADD5">g, oidc:orders-team, role:tenant-dev</span>
+<span style="color: #062873; font-weight: bold">scopes</span>:<span style="color: #BBB"> </span><span style="color: #4070A0">'[groups]'</span>
+<span style="color: #062873; font-weight: bold">policy.default</span>:<span style="color: #BBB"> </span>role:readonly
+</code></pre></div>
+
+<h3 id="19-secret-management-never-commit-plain-secrets">1.9 Secret management (never commit plain Secrets)</h3>
+<table>
+<thead>
+<tr>
+<th>Tool</th>
+<th>Where secrets live</th>
+<th>How clusters consume</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Sealed Secrets</strong> (Bitnami)</td>
+<td>Encrypted blob <strong>in Git</strong> (public-key encrypted)</td>
+<td>Controller decrypts in-cluster with private key</td>
+</tr>
+<tr>
+<td><strong>External Secrets Operator (ESO)</strong></td>
+<td>External store (AWS SM, Azure KV, Vault, GCP SM)</td>
+<td>Controller syncs to K8s <code>Secret</code> via <code>ExternalSecret</code> CRD</td>
+</tr>
+<tr>
+<td><strong>SOPS + KSOPS/Helm-Secrets</strong></td>
+<td>Encrypted YAML <strong>in Git</strong> (KMS/age keys)</td>
+<td>Kustomize/Helm plugin decrypts at render time</td>
+</tr>
+</tbody>
+</table>
+<p>Modern default: <strong>External Secrets Operator</strong> (centralized rotation, cloud-native KMS, no secrets in Git at all). Sealed Secrets is fine for small clusters without a central vault. SOPS when you need plain YAML UX with KMS keys.</p>
+<h3 id="110-progressive-delivery-with-argo-rollouts">1.10 Progressive delivery with Argo Rollouts</h3>
+<ul>
+<li><code>Rollout</code> CRD replaces <code>Deployment</code>; supports canary/blue-green strategies.</li>
+<li>Traffic shaping via <strong>ALB target group weights</strong>, <strong>Nginx ingress canary annotations</strong>, <strong>Istio VirtualService weights</strong>, or <strong>SMI TrafficSplit</strong>.</li>
+<li><code>AnalysisTemplate</code> queries Prometheus/Datadog/CloudWatch between steps; auto-abort on bad metrics.</li>
+</ul>
+<h3 id="111-multi-cluster">1.11 Multi-cluster</h3>
+<ul>
+<li>One Argo CD instance can manage many clusters (register via <code>argocd cluster add</code> → stores a kubeconfig secret in <code>argocd</code> namespace).</li>
+<li><strong>ApplicationSet</strong> with <code>clusters:</code> generator fans a single template out to every registered cluster matching labels.</li>
+<li>Alternative: <strong>Argo CD per cluster</strong> (stricter isolation, more ops burden).</li>
+</ul>
+<h3 id="112-argo-cd-on-eks-vs-aks-considerations">1.12 Argo CD on EKS vs AKS — considerations</h3>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>EKS</th>
+<th>AKS</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Argo CD auth to private Git</td>
+<td>IAM-signed webhook or SSH key; GitHub App</td>
+<td>Managed Identity + GitHub App; private endpoint to ADO Git</td>
+</tr>
+<tr>
+<td>Argo CD to AWS APIs (e.g., sync Terraform-provisioned objects)</td>
+<td><strong>IRSA</strong> on <code>argocd-server</code> / <code>-repo-server</code> SAs</td>
+<td><strong>Workload Identity</strong> for the Argo CD SA</td>
+</tr>
+<tr>
+<td>Private cluster API server access</td>
+<td>VPC Argo CD or bastion/CNI tunnel</td>
+<td>Use Argo CD inside the AKS cluster itself</td>
+</tr>
+<tr>
+<td>Ingress for Argo CD UI</td>
+<td>ALB via LB Controller (<code>Ingress</code> with TLS/OIDC)</td>
+<td>App Gateway Ingress or Nginx Ingress; expose via Front Door with WAF</td>
+</tr>
+<tr>
+<td>Secret source</td>
+<td>AWS Secrets Manager via External Secrets</td>
+<td>Azure Key Vault via External Secrets (Workload Identity auth)</td>
+</tr>
+</tbody>
+</table>
+<h3 id="113-must-know-commands">1.13 Must-Know Commands</h3>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code><span style="color: #60A0B0; font-style: italic"># install (Helm)</span>
+helm<span style="color: #BBB"> </span>install<span style="color: #BBB"> </span>argo-cd<span style="color: #BBB"> </span>argo/argo-cd<span style="color: #BBB"> </span>-n<span style="color: #BBB"> </span>argocd<span style="color: #BBB"> </span>--create-namespace<span style="color: #BBB"> </span>-f<span style="color: #BBB"> </span>values.yaml
+
+<span style="color: #60A0B0; font-style: italic"># login (SSO or admin)</span>
+argocd<span style="color: #BBB"> </span>login<span style="color: #BBB"> </span>argocd.example.com<span style="color: #BBB"> </span>--sso
+argocd<span style="color: #BBB"> </span>login<span style="color: #BBB"> </span>argocd.example.com<span style="color: #BBB"> </span>--username<span style="color: #BBB"> </span>admin<span style="color: #BBB"> </span>--password<span style="color: #BBB"> </span><span style="color: #4070A0">"</span><span style="color: #007020; font-weight: bold">$(</span>kubectl<span style="color: #BBB"> </span>-n<span style="color: #BBB"> </span>argocd<span style="color: #BBB"> </span>get<span style="color: #BBB"> </span>secret<span style="color: #BBB"> </span>argocd-initial-admin-secret<span style="color: #BBB"> </span>-o<span style="color: #BBB"> </span><span style="color: #BB60D5">jsonpath</span><span style="color: #666">=</span><span style="color: #4070A0">'{.data.password}'</span>|base64<span style="color: #BBB"> </span>-d<span style="color: #007020; font-weight: bold">)</span><span style="color: #4070A0">"</span>
+
+<span style="color: #60A0B0; font-style: italic"># app ops</span>
+argocd<span style="color: #BBB"> </span>app<span style="color: #BBB"> </span>list
+argocd<span style="color: #BBB"> </span>app<span style="color: #BBB"> </span>get<span style="color: #BBB"> </span>api<span style="color: #BBB"> </span>-o<span style="color: #BBB"> </span>yaml
+argocd<span style="color: #BBB"> </span>app<span style="color: #BBB"> </span>sync<span style="color: #BBB"> </span>api<span style="color: #BBB"> </span>--prune<span style="color: #BBB"> </span>--strategy<span style="color: #666">=</span>apply
+argocd<span style="color: #BBB"> </span>app<span style="color: #BBB"> </span>diff<span style="color: #BBB"> </span>api<span style="color: #BBB">                </span><span style="color: #60A0B0; font-style: italic"># show live vs desired diff</span>
+argocd<span style="color: #BBB"> </span>app<span style="color: #BBB"> </span><span style="color: #007020">history</span><span style="color: #BBB"> </span>api
+argocd<span style="color: #BBB"> </span>app<span style="color: #BBB"> </span>rollback<span style="color: #BBB"> </span>api<span style="color: #BBB"> </span><span style="color: #40A070">42</span><span style="color: #BBB">         </span><span style="color: #60A0B0; font-style: italic"># rollback to revision 42</span>
+argocd<span style="color: #BBB"> </span>app<span style="color: #BBB"> </span><span style="color: #007020">set</span><span style="color: #BBB"> </span>api<span style="color: #BBB"> </span>--sync-policy<span style="color: #BBB"> </span>none<span style="color: #BBB">      </span><span style="color: #60A0B0; font-style: italic"># pause auto-sync</span>
+argocd<span style="color: #BBB"> </span>app<span style="color: #BBB"> </span>terminate-op<span style="color: #BBB"> </span>api<span style="color: #BBB">                </span><span style="color: #60A0B0; font-style: italic"># stop in-flight sync</span>
+
+<span style="color: #60A0B0; font-style: italic"># cluster / project</span>
+argocd<span style="color: #BBB"> </span>cluster<span style="color: #BBB"> </span>add<span style="color: #BBB"> </span>my-ctx<span style="color: #BBB"> </span>--name<span style="color: #BBB"> </span>prod
+argocd<span style="color: #BBB"> </span>proj<span style="color: #BBB"> </span>list<span style="color: #BBB"> </span>/<span style="color: #BBB"> </span>create<span style="color: #BBB"> </span>/<span style="color: #BBB"> </span>role
+argocd<span style="color: #BBB"> </span>admin<span style="color: #BBB"> </span>initial-password<span style="color: #BBB"> </span>-n<span style="color: #BBB"> </span>argocd<span style="color: #BBB">    </span><span style="color: #60A0B0; font-style: italic"># reset admin pw</span>
+
+<span style="color: #60A0B0; font-style: italic"># repo creds</span>
+argocd<span style="color: #BBB"> </span>repo<span style="color: #BBB"> </span>add<span style="color: #BBB"> </span>git@github.com:acme/manifests.git<span style="color: #BBB"> </span>--ssh-private-key-path<span style="color: #BBB"> </span>key
+</code></pre></div>
+
+<hr>
+<h2 id="2-real-world-code-snippets">2. Real-World Code Snippets</h2>
+<h3 id="21-argo-cd-install-production-helm-values">2.1 Argo CD install (production Helm values)</h3>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code><span style="color: #60A0B0; font-style: italic"># values.yaml  (helm install argo/argo-cd)</span>
+<span style="color: #062873; font-weight: bold">global</span>:
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">domain</span>:<span style="color: #BBB"> </span>argocd.example.com
+
+<span style="color: #062873; font-weight: bold">configs</span>:
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">cm</span>:
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">url</span>:<span style="color: #BBB"> </span>https://argocd.example.com
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">timeout.reconciliation</span>:<span style="color: #BBB"> </span>180s<span style="color: #BBB">           </span><span style="color: #60A0B0; font-style: italic"># drift detect frequency</span>
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">exec.enabled</span>:<span style="color: #BBB"> </span><span style="color: #4070A0">"false"</span><span style="color: #BBB">                  </span><span style="color: #60A0B0; font-style: italic"># disable kubectl-exec from UI (hard requirement in regulated envs)</span>
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">kustomize.buildOptions</span>:<span style="color: #BBB"> </span><span style="color: #4070A0">"--enable-helm"</span><span style="color: #BBB"> </span><span style="color: #60A0B0; font-style: italic"># allow helm-charted kustomizations</span>
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">params</span>:
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">server.insecure</span>:<span style="color: #BBB"> </span><span style="color: #4070A0">"false"</span><span style="color: #BBB">               </span><span style="color: #60A0B0; font-style: italic"># TLS-only</span>
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">server.enable.gzip</span>:<span style="color: #BBB"> </span><span style="color: #4070A0">"true"</span>
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">controller.repo.server.timeout.seconds</span>:<span style="color: #BBB"> </span><span style="color: #4070A0">"120"</span>
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">rbac</span>:
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">policy.default</span>:<span style="color: #BBB"> </span>role:readonly
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">policy.csv</span>:<span style="color: #BBB"> </span>|
+<span style="color: #BBB">      </span><span style="color: #60ADD5">p, role:platform-admin, *, *, */*, allow</span>
+<span style="color: #BBB">      </span><span style="color: #60ADD5">g, oidc:platform-admins, role:platform-admin</span>
+
+<span style="color: #062873; font-weight: bold">server</span>:
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">replicas</span>:<span style="color: #BBB"> </span>2
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">ingress</span>:
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">enabled</span>:<span style="color: #BBB"> </span>true
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">ingressClassName</span>:<span style="color: #BBB"> </span>alb<span style="color: #BBB">                  </span><span style="color: #60A0B0; font-style: italic"># or nginx on AKS</span>
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">annotations</span>:
+<span style="color: #BBB">      </span><span style="color: #062873; font-weight: bold">alb.ingress.kubernetes.io/scheme</span>:<span style="color: #BBB"> </span>internal<span style="color: #BBB">       </span><span style="color: #60A0B0; font-style: italic"># internal unless behind Front Door/CloudFront</span>
+<span style="color: #BBB">      </span><span style="color: #062873; font-weight: bold">cert-manager.io/cluster-issuer</span>:<span style="color: #BBB"> </span>letsencrypt
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">tls</span>:<span style="color: #BBB"> </span>[{<span style="color: #062873; font-weight: bold"> hosts</span>:<span style="color: #BBB"> </span>[<span style="color: #BB60D5">argocd.example.com</span>],<span style="color: #062873; font-weight: bold"> secretName</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">argocd-tls</span><span style="color: #BBB"> </span>}]
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">extraArgs</span>:<span style="color: #BBB"> </span>[<span style="color: #BBB"> </span><span style="color: #4070A0">"--insecure=false"</span><span style="color: #BBB"> </span>]
+
+<span style="color: #062873; font-weight: bold">repoServer</span>:
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">replicas</span>:<span style="color: #BBB"> </span>2
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">serviceAccount</span>:
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">annotations</span>:
+<span style="color: #BBB">      </span><span style="color: #60A0B0; font-style: italic"># IRSA on EKS: role that can read private S3 Helm chart repo, assume cross-account roles, etc.</span>
+<span style="color: #BBB">      </span><span style="color: #062873; font-weight: bold">eks.amazonaws.com/role-arn</span>:<span style="color: #BBB"> </span>arn:aws:iam::123456789012:role/argocd-reposerver
+<span style="color: #BBB">      </span><span style="color: #60A0B0; font-style: italic"># Azure Workload Identity:</span>
+<span style="color: #BBB">      </span><span style="color: #60A0B0; font-style: italic"># azure.workload.identity/client-id: &lt;uami-client-id&gt;</span>
+
+<span style="color: #062873; font-weight: bold">controller</span>:
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">replicas</span>:<span style="color: #BBB"> </span>2<span style="color: #BBB">                              </span><span style="color: #60A0B0; font-style: italic"># HA since 2.8+</span>
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">env</span>:
+<span style="color: #BBB">    </span>-<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> name</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">ARGOCD_K8S_CLIENT_QPS</span>,<span style="color: #062873; font-weight: bold"> value</span>:<span style="color: #BBB"> </span><span style="color: #4070A0">"200"</span><span style="color: #BBB"> </span>}
+<span style="color: #BBB">    </span>-<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> name</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">ARGOCD_K8S_CLIENT_BURST</span>,<span style="color: #062873; font-weight: bold"> value</span>:<span style="color: #BBB"> </span><span style="color: #4070A0">"400"</span><span style="color: #BBB"> </span>}
+
+<span style="color: #062873; font-weight: bold">redis-ha</span>:
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">enabled</span>:<span style="color: #BBB"> </span>true<span style="color: #BBB">                            </span><span style="color: #60A0B0; font-style: italic"># HA Redis for prod</span>
+</code></pre></div>
+
+<p>Why:
+- <code>server.insecure: false</code> + TLS ingress → never serve unauthenticated HTTP.
+- <code>exec.enabled: false</code> → prevents privileged pod exec from the UI (compliance).
+- <code>controller.replicas: 2</code> → active/standby controller (available since 2.8).
+- <code>IRSA</code>/<code>Workload Identity</code> on <code>repoServer</code> and <code>controller</code> → no static cloud credentials.</p>
+<h3 id="22-root-app-of-apps">2.2 Root <code>app-of-apps</code></h3>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code><span style="color: #60A0B0; font-style: italic"># bootstrap/root-app.yaml  (applied ONCE)</span>
+<span style="color: #062873; font-weight: bold">apiVersion</span>:<span style="color: #BBB"> </span>argoproj.io/v1alpha1
+<span style="color: #062873; font-weight: bold">kind</span>:<span style="color: #BBB"> </span>Application
+<span style="color: #062873; font-weight: bold">metadata</span>:
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">name</span>:<span style="color: #BBB"> </span>root
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">namespace</span>:<span style="color: #BBB"> </span>argocd
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">finalizers</span>:<span style="color: #BBB"> </span>[<span style="color: #BBB"> </span><span style="color: #BB60D5">resources-finalizer.argocd.argoproj.io</span><span style="color: #BBB"> </span>]<span style="color: #BBB">   </span><span style="color: #60A0B0; font-style: italic"># cascade delete children</span>
+<span style="color: #062873; font-weight: bold">spec</span>:
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">project</span>:<span style="color: #BBB"> </span>default
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">source</span>:
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">repoURL</span>:<span style="color: #BBB"> </span>git@github.com:acme/platform-manifests.git
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">targetRevision</span>:<span style="color: #BBB"> </span>main
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">path</span>:<span style="color: #BBB"> </span>apps<span style="color: #BBB">                         </span><span style="color: #60A0B0; font-style: italic"># dir of child Applications</span>
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">directory</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> recurse</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">true</span><span style="color: #BBB"> </span>}
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">destination</span>:
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">server</span>:<span style="color: #BBB"> </span>https://kubernetes.default.svc
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">namespace</span>:<span style="color: #BBB"> </span>argocd
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">syncPolicy</span>:
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">automated</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> prune</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">true</span>,<span style="color: #062873; font-weight: bold"> selfHeal</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">true</span><span style="color: #BBB"> </span>}
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">syncOptions</span>:<span style="color: #BBB"> </span>[<span style="color: #BBB"> </span><span style="color: #BB60D5">CreateNamespace=true</span>,<span style="color: #BBB"> </span><span style="color: #BB60D5">ServerSideApply=true</span><span style="color: #BBB"> </span>]
+</code></pre></div>
+
+<p>Inside <code>apps/</code>:</p>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code><span style="color: #60A0B0; font-style: italic"># apps/cert-manager.yaml</span>
+<span style="color: #062873; font-weight: bold">apiVersion</span>:<span style="color: #BBB"> </span>argoproj.io/v1alpha1
+<span style="color: #062873; font-weight: bold">kind</span>:<span style="color: #BBB"> </span>Application
+<span style="color: #062873; font-weight: bold">metadata</span>:
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">name</span>:<span style="color: #BBB"> </span>cert-manager
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">namespace</span>:<span style="color: #BBB"> </span>argocd
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">annotations</span>:
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">argocd.argoproj.io/sync-wave</span>:<span style="color: #BBB"> </span><span style="color: #4070A0">"-10"</span>
+<span style="color: #062873; font-weight: bold">spec</span>:
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">project</span>:<span style="color: #BBB"> </span>platform
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">source</span>:
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">repoURL</span>:<span style="color: #BBB"> </span>https://charts.jetstack.io
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">chart</span>:<span style="color: #BBB"> </span>cert-manager
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">targetRevision</span>:<span style="color: #BBB"> </span>v1.15.1
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">helm</span>:
+<span style="color: #BBB">      </span><span style="color: #062873; font-weight: bold">values</span>:<span style="color: #BBB"> </span>|
+<span style="color: #BBB">        </span><span style="color: #60ADD5">installCRDs: true</span>
+<span style="color: #BBB">        </span><span style="color: #60ADD5">prometheus: { enabled: true }</span>
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">destination</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> server</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">https</span>:<span style="color: #BB60D5">//kubernetes.default.svc</span>,<span style="color: #062873; font-weight: bold"> namespace</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">cert-manager</span><span style="color: #BBB"> </span>}
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">syncPolicy</span>:
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">automated</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> prune</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">true</span>,<span style="color: #062873; font-weight: bold"> selfHeal</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">true</span><span style="color: #BBB"> </span>}
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">syncOptions</span>:<span style="color: #BBB"> </span>[<span style="color: #BBB"> </span><span style="color: #BB60D5">CreateNamespace=true</span>,<span style="color: #BBB"> </span><span style="color: #BB60D5">ServerSideApply=true</span><span style="color: #BBB"> </span>]
+</code></pre></div>
+
+<h3 id="23-applicationset-fan-out-to-every-registered-cluster">2.3 ApplicationSet — fan out to every registered cluster</h3>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code><span style="color: #062873; font-weight: bold">apiVersion</span>:<span style="color: #BBB"> </span>argoproj.io/v1alpha1
+<span style="color: #062873; font-weight: bold">kind</span>:<span style="color: #BBB"> </span>ApplicationSet
+<span style="color: #062873; font-weight: bold">metadata</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> name</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">monitoring</span>,<span style="color: #062873; font-weight: bold"> namespace</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">argocd</span><span style="color: #BBB"> </span>}
+<span style="color: #062873; font-weight: bold">spec</span>:
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">generators</span>:
+<span style="color: #BBB">    </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">clusters</span>:
+<span style="color: #BBB">        </span><span style="color: #062873; font-weight: bold">selector</span>:
+<span style="color: #BBB">          </span><span style="color: #062873; font-weight: bold">matchLabels</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> env</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">prod</span><span style="color: #BBB"> </span>}<span style="color: #BBB">        </span><span style="color: #60A0B0; font-style: italic"># only clusters labelled env=prod</span>
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">template</span>:
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">metadata</span>:
+<span style="color: #BBB">      </span><span style="color: #062873; font-weight: bold">name</span>:<span style="color: #BBB"> </span><span style="color: #4070A0">'monitoring-{{name}}'</span>
+<span style="color: #BBB">      </span><span style="color: #062873; font-weight: bold">labels</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> app.kubernetes.io/part-of</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">platform</span><span style="color: #BBB"> </span>}
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">spec</span>:
+<span style="color: #BBB">      </span><span style="color: #062873; font-weight: bold">project</span>:<span style="color: #BBB"> </span>platform
+<span style="color: #BBB">      </span><span style="color: #062873; font-weight: bold">source</span>:
+<span style="color: #BBB">        </span><span style="color: #062873; font-weight: bold">repoURL</span>:<span style="color: #BBB"> </span>git@github.com:acme/platform-manifests.git
+<span style="color: #BBB">        </span><span style="color: #062873; font-weight: bold">targetRevision</span>:<span style="color: #BBB"> </span>main
+<span style="color: #BBB">        </span><span style="color: #062873; font-weight: bold">path</span>:<span style="color: #BBB"> </span>charts/monitoring
+<span style="color: #BBB">        </span><span style="color: #062873; font-weight: bold">helm</span>:
+<span style="color: #BBB">          </span><span style="color: #062873; font-weight: bold">valueFiles</span>:
+<span style="color: #BBB">            </span>-<span style="color: #BBB"> </span><span style="color: #4070A0">'../../clusters/{{name}}/monitoring-values.yaml'</span><span style="color: #BBB">    </span><span style="color: #60A0B0; font-style: italic"># per-cluster overrides</span>
+<span style="color: #BBB">      </span><span style="color: #062873; font-weight: bold">destination</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> name</span>:<span style="color: #BBB"> </span><span style="color: #4070A0">'{{name}}'</span>,<span style="color: #062873; font-weight: bold"> namespace</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">monitoring</span><span style="color: #BBB"> </span>}
+<span style="color: #BBB">      </span><span style="color: #062873; font-weight: bold">syncPolicy</span>:
+<span style="color: #BBB">        </span><span style="color: #062873; font-weight: bold">automated</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> prune</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">true</span>,<span style="color: #062873; font-weight: bold"> selfHeal</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">true</span><span style="color: #BBB"> </span>}
+<span style="color: #BBB">        </span><span style="color: #062873; font-weight: bold">syncOptions</span>:<span style="color: #BBB"> </span>[<span style="color: #BBB"> </span><span style="color: #BB60D5">CreateNamespace=true</span>,<span style="color: #BBB"> </span><span style="color: #BB60D5">ServerSideApply=true</span><span style="color: #BBB"> </span>]
+</code></pre></div>
+
+<p>Add/remove clusters by editing their label — monitoring deploys/undeploys automatically.</p>
+<h3 id="24-sync-waves-presync-db-migration-hook">2.4 Sync waves + PreSync DB migration hook</h3>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code><span style="color: #60A0B0; font-style: italic"># apps/orders-migrate.yaml  (a Job with PreSync hook)</span>
+<span style="color: #062873; font-weight: bold">apiVersion</span>:<span style="color: #BBB"> </span>batch/v1
+<span style="color: #062873; font-weight: bold">kind</span>:<span style="color: #BBB"> </span>Job
+<span style="color: #062873; font-weight: bold">metadata</span>:
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">name</span>:<span style="color: #BBB"> </span>orders-migrate
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">annotations</span>:
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">argocd.argoproj.io/hook</span>:<span style="color: #BBB"> </span>PreSync
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">argocd.argoproj.io/hook-delete-policy</span>:<span style="color: #BBB"> </span>HookSucceeded
+<span style="color: #062873; font-weight: bold">spec</span>:
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">backoffLimit</span>:<span style="color: #BBB"> </span>0
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">template</span>:
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">spec</span>:
+<span style="color: #BBB">      </span><span style="color: #062873; font-weight: bold">restartPolicy</span>:<span style="color: #BBB"> </span>Never
+<span style="color: #BBB">      </span><span style="color: #062873; font-weight: bold">containers</span>:
+<span style="color: #BBB">        </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">name</span>:<span style="color: #BBB"> </span>migrate
+<span style="color: #BBB">          </span><span style="color: #062873; font-weight: bold">image</span>:<span style="color: #BBB"> </span>ghcr.io/acme/orders:{{ .Values.image.tag }}
+<span style="color: #BBB">          </span><span style="color: #062873; font-weight: bold">command</span>:<span style="color: #BBB"> </span>[<span style="color: #4070A0">"/app/migrate"</span>,<span style="color: #BBB"> </span><span style="color: #4070A0">"--up"</span>]
+</code></pre></div>
+
+<p>The Deployment itself (wave <code>0</code>) only runs after this Job succeeds — guarantees schema is in place before new code starts.</p>
+<h3 id="25-appproject-tenant-isolation">2.5 <code>AppProject</code> — tenant isolation</h3>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code><span style="color: #062873; font-weight: bold">apiVersion</span>:<span style="color: #BBB"> </span>argoproj.io/v1alpha1
+<span style="color: #062873; font-weight: bold">kind</span>:<span style="color: #BBB"> </span>AppProject
+<span style="color: #062873; font-weight: bold">metadata</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> name</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">orders</span>,<span style="color: #062873; font-weight: bold"> namespace</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">argocd</span><span style="color: #BBB"> </span>}
+<span style="color: #062873; font-weight: bold">spec</span>:
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">description</span>:<span style="color: #BBB"> </span><span style="color: #4070A0">"Orders</span><span style="color: #BB60D5"> </span><span style="color: #4070A0">team"</span>
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">sourceRepos</span>:
+<span style="color: #BBB">    </span>-<span style="color: #BBB"> </span>git@github.com:acme/orders-manifests.git
+<span style="color: #BBB">    </span>-<span style="color: #BBB"> </span>https://charts.acme.com<span style="color: #BBB">                      </span><span style="color: #60A0B0; font-style: italic"># only these repos</span>
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">destinations</span>:
+<span style="color: #BBB">    </span>-<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> server</span>:<span style="color: #BBB"> </span><span style="color: #4070A0">'*'</span>,<span style="color: #062873; font-weight: bold"> namespace</span>:<span style="color: #BBB"> </span><span style="color: #4070A0">'orders-*'</span><span style="color: #BBB"> </span>}<span style="color: #BBB">       </span><span style="color: #60A0B0; font-style: italic"># only orders-* namespaces, any cluster</span>
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">clusterResourceWhitelist</span>:<span style="color: #BBB"> </span>[<span style="color: #BBB"> </span>]<span style="color: #BBB">                    </span><span style="color: #60A0B0; font-style: italic"># cannot create cluster-scoped resources</span>
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">namespaceResourceBlacklist</span>:
+<span style="color: #BBB">    </span>-<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> group</span>:<span style="color: #BBB"> </span><span style="color: #4070A0">''</span>,<span style="color: #062873; font-weight: bold"> kind</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">ResourceQuota</span><span style="color: #BBB"> </span>}<span style="color: #BBB">           </span><span style="color: #60A0B0; font-style: italic"># cannot change their own quotas</span>
+<span style="color: #BBB">    </span>-<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> group</span>:<span style="color: #BBB"> </span><span style="color: #4070A0">''</span>,<span style="color: #062873; font-weight: bold"> kind</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">LimitRange</span><span style="color: #BBB"> </span>}
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">roles</span>:
+<span style="color: #BBB">    </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">name</span>:<span style="color: #BBB"> </span>deployer
+<span style="color: #BBB">      </span><span style="color: #062873; font-weight: bold">policies</span>:
+<span style="color: #BBB">        </span>-<span style="color: #BBB"> </span>p, proj:orders:deployer, applications, get, orders/*, allow
+<span style="color: #BBB">        </span>-<span style="color: #BBB"> </span>p, proj:orders:deployer, applications, sync, orders/*, allow
+<span style="color: #BBB">      </span><span style="color: #062873; font-weight: bold">groups</span>:<span style="color: #BBB"> </span>[<span style="color: #BBB"> </span><span style="color: #BB60D5">oidc</span>:<span style="color: #BB60D5">orders-devs</span><span style="color: #BBB"> </span>]
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">signatureKeys</span>:<span style="color: #BBB">                                   </span><span style="color: #60A0B0; font-style: italic"># require signed Git commits</span>
+<span style="color: #BBB">    </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">keyID</span>:<span style="color: #BBB"> </span>4AEE18F83AFDEB23
+</code></pre></div>
+
+<h3 id="26-sealed-secret-bitnami">2.6 Sealed Secret (Bitnami)</h3>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code><span style="color: #60A0B0; font-style: italic"># 1) Install controller once (per cluster)</span>
+helm<span style="color: #BBB"> </span>install<span style="color: #BBB"> </span>sealed-secrets<span style="color: #BBB"> </span>sealed-secrets/sealed-secrets<span style="color: #BBB"> </span>-n<span style="color: #BBB"> </span>kube-system
+
+<span style="color: #60A0B0; font-style: italic"># 2) Encrypt a plain Secret</span>
+kubectl<span style="color: #BBB"> </span>create<span style="color: #BBB"> </span>secret<span style="color: #BBB"> </span>generic<span style="color: #BBB"> </span>db<span style="color: #BBB"> </span><span style="color: #4070A0; font-weight: bold">\</span>
+<span style="color: #BBB">  </span>--from-literal<span style="color: #666">=</span><span style="color: #BB60D5">url</span><span style="color: #666">=</span><span style="color: #4070A0">'postgres://app:pw@db:5432/orders'</span><span style="color: #BBB"> </span>--dry-run<span style="color: #666">=</span>client<span style="color: #BBB"> </span>-o<span style="color: #BBB"> </span>yaml<span style="color: #BBB"> </span><span style="color: #4070A0; font-weight: bold">\</span>
+|<span style="color: #BBB"> </span>kubeseal<span style="color: #BBB"> </span>--format<span style="color: #BBB"> </span>yaml<span style="color: #BBB"> </span>--controller-namespace<span style="color: #BBB"> </span>kube-system<span style="color: #BBB"> </span>&gt;<span style="color: #BBB"> </span>db.sealed.yaml
+</code></pre></div>
+
+<p>Commit <code>db.sealed.yaml</code> — contents are RSA-encrypted; only the in-cluster controller can decrypt.</p>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code><span style="color: #60A0B0; font-style: italic"># db.sealed.yaml (committed)</span>
+<span style="color: #062873; font-weight: bold">apiVersion</span>:<span style="color: #BBB"> </span>bitnami.com/v1alpha1
+<span style="color: #062873; font-weight: bold">kind</span>:<span style="color: #BBB"> </span>SealedSecret
+<span style="color: #062873; font-weight: bold">metadata</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> name</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">db</span>,<span style="color: #062873; font-weight: bold"> namespace</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">orders</span><span style="color: #BBB"> </span>}
+<span style="color: #062873; font-weight: bold">spec</span>:
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">encryptedData</span>:
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">url</span>:<span style="color: #BBB"> </span>AgA3b9F0x...&lt;ciphertext&gt;...
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">template</span>:
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">metadata</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> name</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">db</span>,<span style="color: #062873; font-weight: bold"> namespace</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">orders</span><span style="color: #BBB"> </span>}
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">type</span>:<span style="color: #BBB"> </span>Opaque
+</code></pre></div>
+
+<h3 id="27-external-secrets-operator-aws-secrets-manager">2.7 External Secrets Operator — AWS Secrets Manager</h3>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code><span style="color: #60A0B0; font-style: italic"># ClusterSecretStore defines the backend (IRSA-authenticated)</span>
+<span style="color: #062873; font-weight: bold">apiVersion</span>:<span style="color: #BBB"> </span>external-secrets.io/v1beta1
+<span style="color: #062873; font-weight: bold">kind</span>:<span style="color: #BBB"> </span>ClusterSecretStore
+<span style="color: #062873; font-weight: bold">metadata</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> name</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">aws-sm</span><span style="color: #BBB"> </span>}
+<span style="color: #062873; font-weight: bold">spec</span>:
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">provider</span>:
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">aws</span>:
+<span style="color: #BBB">      </span><span style="color: #062873; font-weight: bold">service</span>:<span style="color: #BBB"> </span>SecretsManager
+<span style="color: #BBB">      </span><span style="color: #062873; font-weight: bold">region</span>:<span style="color: #BBB"> </span>us-east-1
+<span style="color: #BBB">      </span><span style="color: #062873; font-weight: bold">auth</span>:
+<span style="color: #BBB">        </span><span style="color: #062873; font-weight: bold">jwt</span>:
+<span style="color: #BBB">          </span><span style="color: #062873; font-weight: bold">serviceAccountRef</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> name</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">eso</span>,<span style="color: #062873; font-weight: bold"> namespace</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">external-secrets</span><span style="color: #BBB"> </span>}<span style="color: #BBB">   </span><span style="color: #60A0B0; font-style: italic"># IRSA role</span>
+<span style="color: #0E84B5; font-weight: bold">---</span>
+<span style="color: #60A0B0; font-style: italic"># ExternalSecret materializes a K8s Secret from the backend</span>
+<span style="color: #062873; font-weight: bold">apiVersion</span>:<span style="color: #BBB"> </span>external-secrets.io/v1beta1
+<span style="color: #062873; font-weight: bold">kind</span>:<span style="color: #BBB"> </span>ExternalSecret
+<span style="color: #062873; font-weight: bold">metadata</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> name</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">db</span>,<span style="color: #062873; font-weight: bold"> namespace</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">orders</span><span style="color: #BBB"> </span>}
+<span style="color: #062873; font-weight: bold">spec</span>:
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">refreshInterval</span>:<span style="color: #BBB"> </span>1h
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">secretStoreRef</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> kind</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">ClusterSecretStore</span>,<span style="color: #062873; font-weight: bold"> name</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">aws-sm</span><span style="color: #BBB"> </span>}
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">target</span>:
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">name</span>:<span style="color: #BBB"> </span>db<span style="color: #BBB">                              </span><span style="color: #60A0B0; font-style: italic"># creates Secret/db in namespace</span>
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">creationPolicy</span>:<span style="color: #BBB"> </span>Owner<span style="color: #BBB">                 </span><span style="color: #60A0B0; font-style: italic"># managed by ESO</span>
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">deletionPolicy</span>:<span style="color: #BBB"> </span>Retain
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">data</span>:
+<span style="color: #BBB">    </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">secretKey</span>:<span style="color: #BBB"> </span>url
+<span style="color: #BBB">      </span><span style="color: #062873; font-weight: bold">remoteRef</span>:
+<span style="color: #BBB">        </span><span style="color: #062873; font-weight: bold">key</span>:<span style="color: #BBB"> </span>prod/orders/db<span style="color: #BBB">               </span><span style="color: #60A0B0; font-style: italic"># Secrets Manager secret name</span>
+<span style="color: #BBB">        </span><span style="color: #062873; font-weight: bold">property</span>:<span style="color: #BBB"> </span>url<span style="color: #BBB">                     </span><span style="color: #60A0B0; font-style: italic"># field inside the JSON secret</span>
+</code></pre></div>
+
+<h3 id="28-external-secrets-operator-azure-key-vault-with-workload-identity">2.8 External Secrets Operator — Azure Key Vault with Workload Identity</h3>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code><span style="color: #062873; font-weight: bold">apiVersion</span>:<span style="color: #BBB"> </span>external-secrets.io/v1beta1
+<span style="color: #062873; font-weight: bold">kind</span>:<span style="color: #BBB"> </span>ClusterSecretStore
+<span style="color: #062873; font-weight: bold">metadata</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> name</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">azure-kv</span><span style="color: #BBB"> </span>}
+<span style="color: #062873; font-weight: bold">spec</span>:
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">provider</span>:
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">azurekv</span>:
+<span style="color: #BBB">      </span><span style="color: #062873; font-weight: bold">authType</span>:<span style="color: #BBB"> </span>WorkloadIdentity
+<span style="color: #BBB">      </span><span style="color: #062873; font-weight: bold">vaultUrl</span>:<span style="color: #BBB"> </span>https://kv-prod.vault.azure.net
+<span style="color: #BBB">      </span><span style="color: #062873; font-weight: bold">serviceAccountRef</span>:
+<span style="color: #BBB">        </span><span style="color: #062873; font-weight: bold">name</span>:<span style="color: #BBB"> </span>eso
+<span style="color: #BBB">        </span><span style="color: #062873; font-weight: bold">namespace</span>:<span style="color: #BBB"> </span>external-secrets
+<span style="color: #0E84B5; font-weight: bold">---</span>
+<span style="color: #062873; font-weight: bold">apiVersion</span>:<span style="color: #BBB"> </span>external-secrets.io/v1beta1
+<span style="color: #062873; font-weight: bold">kind</span>:<span style="color: #BBB"> </span>ExternalSecret
+<span style="color: #062873; font-weight: bold">metadata</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> name</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">api-tls</span>,<span style="color: #062873; font-weight: bold"> namespace</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">ingress</span><span style="color: #BBB"> </span>}
+<span style="color: #062873; font-weight: bold">spec</span>:
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">refreshInterval</span>:<span style="color: #BBB"> </span>1h
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">secretStoreRef</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> kind</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">ClusterSecretStore</span>,<span style="color: #062873; font-weight: bold"> name</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">azure-kv</span><span style="color: #BBB"> </span>}
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">target</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> name</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">api-tls</span>,<span style="color: #062873; font-weight: bold"> template</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> type</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">kubernetes.io/tls</span><span style="color: #BBB"> </span>}<span style="color: #BBB"> </span>}
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">data</span>:
+<span style="color: #BBB">    </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">secretKey</span>:<span style="color: #BBB"> </span>tls.crt
+<span style="color: #BBB">      </span><span style="color: #062873; font-weight: bold">remoteRef</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> key</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">api-cert</span>,<span style="color: #062873; font-weight: bold"> property</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">cert</span><span style="color: #BBB"> </span>}
+<span style="color: #BBB">    </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">secretKey</span>:<span style="color: #BBB"> </span>tls.key
+<span style="color: #BBB">      </span><span style="color: #062873; font-weight: bold">remoteRef</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> key</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">api-cert</span>,<span style="color: #062873; font-weight: bold"> property</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">key</span><span style="color: #BBB"> </span>}
+</code></pre></div>
+
+<h3 id="29-argo-rollouts-canary-with-metric-analysis">2.9 Argo Rollouts canary with metric analysis</h3>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code><span style="color: #062873; font-weight: bold">apiVersion</span>:<span style="color: #BBB"> </span>argoproj.io/v1alpha1
+<span style="color: #062873; font-weight: bold">kind</span>:<span style="color: #BBB"> </span>Rollout
+<span style="color: #062873; font-weight: bold">metadata</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> name</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">api</span>,<span style="color: #062873; font-weight: bold"> namespace</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">orders</span><span style="color: #BBB"> </span>}
+<span style="color: #062873; font-weight: bold">spec</span>:
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">replicas</span>:<span style="color: #BBB"> </span>10
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">selector</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> matchLabels</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> app</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">api</span><span style="color: #BBB"> </span>}<span style="color: #BBB"> </span>}
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">template</span>:<span style="color: #BBB"> </span>{<span style="color: #BBB"> </span><span style="color: #BB60D5">/* same as a Deployment PodSpec */</span><span style="color: #BBB"> </span>}
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">strategy</span>:
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">canary</span>:
+<span style="color: #BBB">      </span><span style="color: #062873; font-weight: bold">canaryService</span>:<span style="color: #BBB"> </span>api-canary
+<span style="color: #BBB">      </span><span style="color: #062873; font-weight: bold">stableService</span>:<span style="color: #BBB"> </span>api-stable
+<span style="color: #BBB">      </span><span style="color: #062873; font-weight: bold">trafficRouting</span>:
+<span style="color: #BBB">        </span><span style="color: #062873; font-weight: bold">alb</span>:
+<span style="color: #BBB">          </span><span style="color: #062873; font-weight: bold">ingress</span>:<span style="color: #BBB"> </span>api
+<span style="color: #BBB">          </span><span style="color: #062873; font-weight: bold">servicePort</span>:<span style="color: #BBB"> </span>80
+<span style="color: #BBB">      </span><span style="color: #062873; font-weight: bold">steps</span>:
+<span style="color: #BBB">        </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">setWeight</span>:<span style="color: #BBB"> </span>5
+<span style="color: #BBB">        </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">pause</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> duration</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">2m</span><span style="color: #BBB"> </span>}
+<span style="color: #BBB">        </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">analysis</span>:
+<span style="color: #BBB">            </span><span style="color: #062873; font-weight: bold">templates</span>:<span style="color: #BBB"> </span>[<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> templateName</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">success-rate</span><span style="color: #BBB"> </span>}<span style="color: #BBB"> </span>]
+<span style="color: #BBB">            </span><span style="color: #062873; font-weight: bold">args</span>:
+<span style="color: #BBB">              </span>-<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> name</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">service-name</span>,<span style="color: #062873; font-weight: bold"> value</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">api</span><span style="color: #BBB"> </span>}
+<span style="color: #BBB">        </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">setWeight</span>:<span style="color: #BBB"> </span>25
+<span style="color: #BBB">        </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">pause</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> duration</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">5m</span><span style="color: #BBB"> </span>}
+<span style="color: #BBB">        </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">analysis</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> templates</span>:<span style="color: #BBB"> </span>[<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> templateName</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">success-rate</span><span style="color: #BBB"> </span>}<span style="color: #BBB"> </span>],<span style="color: #062873; font-weight: bold"> args</span>:<span style="color: #BBB"> </span>[<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> name</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">service-name</span>,<span style="color: #062873; font-weight: bold"> value</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">api</span><span style="color: #BBB"> </span>}<span style="color: #BBB"> </span>]<span style="color: #BBB"> </span>}
+<span style="color: #BBB">        </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">setWeight</span>:<span style="color: #BBB"> </span>50
+<span style="color: #BBB">        </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">pause</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> duration</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">5m</span><span style="color: #BBB"> </span>}
+<span style="color: #BBB">        </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">setWeight</span>:<span style="color: #BBB"> </span>100
+<span style="color: #0E84B5; font-weight: bold">---</span>
+<span style="color: #062873; font-weight: bold">apiVersion</span>:<span style="color: #BBB"> </span>argoproj.io/v1alpha1
+<span style="color: #062873; font-weight: bold">kind</span>:<span style="color: #BBB"> </span>AnalysisTemplate
+<span style="color: #062873; font-weight: bold">metadata</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> name</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">success-rate</span>,<span style="color: #062873; font-weight: bold"> namespace</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">orders</span><span style="color: #BBB"> </span>}
+<span style="color: #062873; font-weight: bold">spec</span>:
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">args</span>:<span style="color: #BBB"> </span>[<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> name</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">service-name</span><span style="color: #BBB"> </span>}<span style="color: #BBB"> </span>]
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">metrics</span>:
+<span style="color: #BBB">    </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">name</span>:<span style="color: #BBB"> </span>success-rate
+<span style="color: #BBB">      </span><span style="color: #062873; font-weight: bold">interval</span>:<span style="color: #BBB"> </span>30s
+<span style="color: #BBB">      </span><span style="color: #062873; font-weight: bold">successCondition</span>:<span style="color: #BBB"> </span>result[0] &gt;= 0.99
+<span style="color: #BBB">      </span><span style="color: #062873; font-weight: bold">failureLimit</span>:<span style="color: #BBB"> </span>3
+<span style="color: #BBB">      </span><span style="color: #062873; font-weight: bold">provider</span>:
+<span style="color: #BBB">        </span><span style="color: #062873; font-weight: bold">prometheus</span>:
+<span style="color: #BBB">          </span><span style="color: #062873; font-weight: bold">address</span>:<span style="color: #BBB"> </span>http://prometheus-server.monitoring:80
+<span style="color: #BBB">          </span><span style="color: #062873; font-weight: bold">query</span>:<span style="color: #BBB"> </span>|
+<span style="color: #BBB">            </span><span style="color: #60ADD5">sum(rate(http_requests_total{service="{{args.service-name}}",code!~"5.."}[2m]))</span>
+<span style="color: #BBB">            </span><span style="color: #60ADD5">/</span>
+<span style="color: #BBB">            </span><span style="color: #60ADD5">sum(rate(http_requests_total{service="{{args.service-name}}"}[2m]))</span>
+</code></pre></div>
+
+<p>On failed analysis, Argo Rollouts <strong>aborts</strong> the canary and reverts the ingress weights to the stable service — automatic rollback driven by production SLOs.</p>
+<hr>
+<h2 id="3-tiered-scenario-based-interview-qa">3. Tiered Scenario-Based Interview Q&amp;A</h2>
+<h3 id="basic-foundational-20-questions">Basic — Foundational (20 Questions)</h3>
+<p><strong>Q1. What is GitOps?</strong>
+A deployment model where Git is the source of truth for infrastructure/apps, and a cluster-side controller continuously reconciles live state to Git. Changes happen via PRs, not <code>kubectl</code> commands.</p>
+<p><strong>Q2. Push vs Pull deployment — which is GitOps?</strong>
+Pull. A controller in the cluster pulls manifests and converges. Push (CI runs <code>kubectl apply</code>) is <strong>not</strong> GitOps.</p>
+<p><strong>Q3. What is Argo CD?</strong>
+A Kubernetes controller that implements GitOps for K8s. Watches Git repos, renders manifests (plain/Helm/Kustomize), applies them to target clusters, and continuously reconciles.</p>
+<p><strong>Q4. What is an <code>Application</code> in Argo CD?</strong>
+A CRD describing one deployable unit: <code>source</code> (Git repo + path), <code>destination</code> (cluster + namespace), and a <code>syncPolicy</code>.</p>
+<p><strong>Q5. What is an <code>AppProject</code>?</strong>
+A tenancy construct that restricts what Applications can do: allowed source repos, destination clusters/namespaces, resource kinds, and RBAC roles.</p>
+<p><strong>Q6. What is the App-of-Apps pattern?</strong>
+A single root Application that points to a directory of child Application manifests. Bootstraps an entire platform with one <code>kubectl apply</code>.</p>
+<p><strong>Q7. What is an <code>ApplicationSet</code>?</strong>
+A template that generates many Applications from a <strong>generator</strong> (list, git, cluster, matrix). Used for multi-cluster fan-out and per-tenant replication.</p>
+<p><strong>Q8. What does <code>prune: true</code> do?</strong>
+Deletes K8s resources that were removed from Git. Without it, old objects linger forever.</p>
+<p><strong>Q9. What does <code>selfHeal: true</code> do?</strong>
+Reverts out-of-band changes. If someone <code>kubectl edit</code> live state, Argo re-applies the Git version on next reconcile.</p>
+<p><strong>Q10. What are sync waves?</strong>
+Annotations (<code>argocd.argoproj.io/sync-wave: "-1"</code>) that order resource application. Lower values apply first. Used to ensure CRDs/namespaces/secrets exist before workloads.</p>
+<p><strong>Q11. What is a sync hook?</strong>
+A resource annotated with <code>argocd.argoproj.io/hook: PreSync | Sync | PostSync | SyncFail</code>. Typically Jobs for DB migrations (PreSync) or smoke tests (PostSync).</p>
+<p><strong>Q12. What is drift in GitOps?</strong>
+Divergence between live cluster state and Git. Detected during reconcile; corrected automatically if <code>selfHeal=true</code>, otherwise flagged <code>OutOfSync</code>.</p>
+<p><strong>Q13. Can Argo CD manage multiple clusters?</strong>
+Yes. Register external clusters with <code>argocd cluster add</code>; the controller uses the stored kubeconfig/SA token to push changes. ApplicationSets with a <code>clusters</code> generator fan out to all registered clusters.</p>
+<p><strong>Q14. What are Sealed Secrets?</strong>
+A Bitnami controller + CLI that lets you commit RSA-encrypted Secrets to Git. The in-cluster controller holds the private key and decrypts into real K8s <code>Secret</code>s.</p>
+<p><strong>Q15. What is External Secrets Operator (ESO)?</strong>
+A controller that syncs values from an external vault (AWS Secrets Manager, Azure Key Vault, HashiCorp Vault, GCP Secret Manager) into K8s Secrets. Nothing secret lives in Git.</p>
+<p><strong>Q16. What is SOPS?</strong>
+Mozilla's tool that encrypts specific YAML/JSON fields with KMS/age keys. Combined with <code>KSOPS</code> (Kustomize plugin) or Helm-Secrets for GitOps.</p>
+<p><strong>Q17. What is Argo Rollouts?</strong>
+An Argo project providing <code>Rollout</code> CRD (a Deployment replacement) with canary/blue-green strategies, traffic shaping (ALB/Nginx/Istio), and metric-based analysis for automatic rollback.</p>
+<p><strong>Q18. What does <code>syncOptions: ServerSideApply=true</code> do?</strong>
+Enables <strong>Server-Side Apply</strong> so field ownership is tracked per <code>field-manager</code> — allows Argo and other controllers to safely own different fields on the same object.</p>
+<p><strong>Q19. Where does Argo CD get cluster credentials?</strong>
+Stored as <code>cluster</code> secrets in the <code>argocd</code> namespace (kubeconfig or bearer token). Local cluster is <code>https://kubernetes.default.svc</code>.</p>
+<p><strong>Q20. How do you install Argo CD in production?</strong>
+Helm chart with HA enabled: 2+ server replicas, 2+ controller replicas, HA Redis, TLS ingress, SSO (OIDC), IRSA/Workload Identity on service accounts, hardened RBAC, <code>server.insecure: false</code>, <code>exec.enabled: false</code>.</p>
+<hr>
+<h3 id="intermediate-implementation-security-optimization-20-questions">Intermediate — Implementation, Security &amp; Optimization (20 Questions)</h3>
+<p><strong>Q1. How do you structure Git repos for GitOps — monorepo or many?</strong>
+Pattern A: <strong>app code + manifests in one repo</strong> (simple, per-team), CI updates image tag in the same repo.
+Pattern B: <strong>separate "manifests" repo</strong> per environment or org (preferred at scale). CI opens a PR to bump image tag → reviewers approve → Argo CD syncs. Clear separation of app vs config change history.</p>
+<p><strong>Q2. How do you promote an image from <code>dev</code> to <code>prod</code>?</strong>
+Each env has its own path (<code>envs/dev</code>, <code>envs/prod</code>). After validation in dev, open a PR that updates the tag in the prod Kustomize <code>images:</code> (or Helm values). Argo CD picks up the change. Automated with tools like <strong>Argo CD Image Updater</strong> or Flux's image automation.</p>
+<p><strong>Q3. How do you prevent Argo CD from fighting an HPA that updates replicas?</strong>
+Add <code>ignoreDifferences</code> on the Deployment <code>spec.replicas</code>:</p>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code><span style="color: #062873; font-weight: bold">spec</span>:
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">ignoreDifferences</span>:
+<span style="color: #BBB">    </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">group</span>:<span style="color: #BBB"> </span>apps
+<span style="color: #BBB">      </span><span style="color: #062873; font-weight: bold">kind</span>:<span style="color: #BBB"> </span>Deployment
+<span style="color: #BBB">      </span><span style="color: #062873; font-weight: bold">jsonPointers</span>:<span style="color: #BBB"> </span>[<span style="color: #BBB"> </span><span style="color: #BB60D5">/spec/replicas</span><span style="color: #BBB"> </span>]
+</code></pre></div>
+
+<p>Or set <code>syncOptions: RespectIgnoreDifferences=true</code> and use SSA so Argo owns everything except what HPA owns.</p>
+<p><strong>Q4. How do you make Argo CD safe for junior engineers?</strong>
+- Deny direct <code>applications: *</code> RBAC to tenants; give only <code>sync</code> + <code>get</code> on their project's apps.
+- <code>AppProject</code> restricts them to specific repos/clusters/namespaces.
+- <code>clusterResourceWhitelist: []</code> prevents cluster-scoped mistakes.
+- Require <strong>signed commits</strong> (<code>signatureKeys</code>).
+- Disable UI <code>exec</code> (<code>exec.enabled: false</code>).
+- Branch protection on manifests repo requires PR + CI approval.</p>
+<p><strong>Q5. How does Argo CD authenticate to private Git on EKS?</strong>
+- SSH key stored in a <code>repo-creds</code> Secret (works everywhere).
+- GitHub App installation for better audit + per-repo tokens.
+- IRSA-signed <code>CodeCommit</code> for AWS-native repos.</p>
+<p><strong>Q6. How does Argo CD authenticate to private Git on AKS / Azure Repos?</strong>
+- SSH deploy key.
+- Workload Identity to pull a PAT from Key Vault via ESO.
+- Service connection style PATs (less preferred).</p>
+<p><strong>Q7. How do you deploy the same app to 15 clusters with per-cluster overrides?</strong>
+<code>ApplicationSet</code> with <code>clusters</code> or <code>git</code> generator, Helm/Kustomize values files per cluster (<code>clusters/{{name}}/values.yaml</code>). Template substitutes <code>{{name}}</code> / <code>{{values.region}}</code> per cluster.</p>
+<p><strong>Q8. How do you handle CRDs that must exist before their custom resources?</strong>
+Install CRDs at a <strong>lower sync wave</strong> (<code>-10</code>) than the resources that use them, in the same Application or a dependency Application. Add <code>Replace=true</code> for CRDs if <code>apply</code> can't change schema in place.</p>
+<p><strong>Q9. How do you integrate secrets rotation without pod restart?</strong>
+Mount Secrets as <strong>files</strong> (volumes) — kubelet refreshes the file within ~1 min; your app watches the file or receives SIGHUP. Trigger via ESO's <code>refreshInterval</code>. For env-var secrets, a restart is required — use <code>reloader</code> to auto-rollout on Secret change.</p>
+<p><strong>Q10. What's the difference between Argo CD <code>Sync</code> and <code>Hard Refresh</code>?</strong>
+<code>Sync</code> applies the current Git state to the cluster. <code>Hard Refresh</code> re-renders manifests from Git (invalidates the repo-server cache) and then compares — needed after upstream Helm chart changes to re-pull.</p>
+<p><strong>Q11. How do you prevent destructive syncs from deleting important data?</strong>
+- <code>argocd.argoproj.io/sync-options: Prune=false</code> on the resource.
+- K8s <code>finalizers</code> on PVCs/namespaces.
+- <code>AppProject</code> with resource blacklist for destructive ops.
+- Require manual sync (<code>automated: null</code>) for Applications containing stateful resources.</p>
+<p><strong>Q12. What's an Argo CD <strong>hook</strong> vs a Kubernetes <strong>Job</strong>?</strong>
+Any resource (usually Job) with hook annotations runs at a specific sync phase (<code>PreSync</code>, <code>Sync</code>, <code>PostSync</code>, <code>SyncFail</code>). Deletion is controlled with <code>hook-delete-policy</code> (<code>HookSucceeded</code>, <code>BeforeHookCreation</code>, <code>HookFailed</code>).</p>
+<p><strong>Q13. How do you handle rollbacks in GitOps?</strong>
+<code>git revert</code> the offending commit → Argo CD re-syncs to the previous state. Or <code>argocd app rollback &lt;app&gt; &lt;rev&gt;</code> as an emergency manual action — but then codify the revert in Git so state matches reality.</p>
+<p><strong>Q14. How do you do blue/green with Argo Rollouts?</strong></p>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code><span style="color: #062873; font-weight: bold">strategy</span>:
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">blueGreen</span>:
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">activeService</span>:<span style="color: #BBB"> </span>api-active
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">previewService</span>:<span style="color: #BBB"> </span>api-preview
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">autoPromotionEnabled</span>:<span style="color: #BBB"> </span>false
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">prePromotionAnalysis</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> templates</span>:<span style="color: #BBB"> </span>[<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> templateName</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">success-rate</span><span style="color: #BBB"> </span>}<span style="color: #BBB"> </span>]<span style="color: #BBB"> </span>}
+</code></pre></div>
+
+<p>New ReplicaSet runs behind <code>api-preview</code>; after promotion the Service selector flips → instant cutover with rollback by re-flipping.</p>
+<p><strong>Q15. How do you combine Argo CD with Terraform?</strong>
+Terraform creates the <strong>cluster + cluster-scoped infra</strong> (nodegroups, IAM roles, Argo CD install itself). Argo CD then manages <strong>in-cluster applications</strong>. Boundary: Terraform owns things that exist alongside the cluster; Argo CD owns things that live in the cluster.</p>
+<p><strong>Q16. How do you prevent two Argo CD instances from fighting over the same resource?</strong>
+Different <code>AppProject</code> scopes targeting different namespaces; or if truly needed, use SSA with distinct <code>field-manager</code> names and non-overlapping field ownership. Generally avoid — one Argo CD per blast-radius boundary.</p>
+<p><strong>Q17. How do you expose the Argo CD UI securely?</strong>
+Private ingress (internal ALB / App Gateway), SSO via OIDC (Okta, Entra, Google), WAF, mTLS optional, no <code>--insecure</code>, strict TLS 1.2+. Audit logs streamed to SIEM.</p>
+<p><strong>Q18. How do you backup Argo CD?</strong>
+Back up the Git repo (that's the state), plus the <code>argocd</code> namespace for <code>clusters</code>, <code>repo-creds</code>, <code>AppProject</code>s, CRDs. Tools: <code>argocd admin export</code>, Velero snapshots. Restore = re-install Argo CD, <code>argocd admin import</code>, re-register clusters.</p>
+<p><strong>Q19. How do you handle non-Kubernetes resources in GitOps?</strong>
+Use <strong>Crossplane</strong> or <strong>config-connector</strong> (GCP) / <strong>AWS Controllers for Kubernetes (ACK)</strong> or <strong>Azure Service Operator (ASO)</strong> — they wrap cloud APIs as K8s CRDs so Argo CD can reconcile cloud resources (RDS, S3, Storage Account) from Git.</p>
+<p><strong>Q20. How does Argo CD scale to thousands of Applications?</strong>
+- <strong>Sharding</strong> of the application controller (<code>controller.sharding.algorithm: round-robin</code>) spreads apps across replicas.
+- Repo-server replicas + <code>--repo.server.parallelism.limit</code>.
+- Tune <code>--application-controller-replicas</code> (2+).
+- Use <code>--reposerver.max.combined.directory.manifests.size</code> for large chart renders.
+- Monitor queue depth and reconcile duration; HPA or add replicas.</p>
+<hr>
+<h3 id="advanced-troubleshooting-architecture-20-questions">Advanced — Troubleshooting &amp; Architecture (20 Questions)</h3>
+<p><strong>Q1. An Application is stuck in <code>Progressing</code> forever. How do you debug?</strong>
+1. <code>argocd app get &lt;app&gt;</code> — shows the operation state and last error.
+2. UI → <strong>Last Sync</strong> → inspect messages per resource (CRD missing, admission webhook rejecting).
+3. <code>kubectl -n argocd logs deploy/argocd-application-controller</code> — look for <code>sync failed</code> traces.
+4. <code>kubectl describe</code> on failing resources (readiness probe, pod image pull, admission webhooks).
+5. Check <code>syncOptions</code> — <code>Replace=true</code> is sometimes needed for immutable fields or stuck CRDs.
+6. Health assessment: Argo uses built-in or Lua health scripts; if your CRD health is always <code>Progressing</code>, add a custom health check.</p>
+<p><strong>Q2. <code>selfHeal=true</code> is re-applying changes that another controller legitimately needs to make. How do you fix without disabling selfHeal?</strong>
+- Add <code>ignoreDifferences</code> for the specific fields the other controller owns (e.g., HPA-managed <code>spec.replicas</code>).
+- Enable <code>syncOptions: RespectIgnoreDifferences=true</code> + Server-Side Apply so Argo only owns its fields.
+- As a last resort, <code>syncOptions: SkipDryRunOnMissingResource=true</code> for CRDs not yet installed.</p>
+<p><strong>Q3. Secret leaked into Git despite using Sealed Secrets. Root cause?</strong>
+Dev accidentally committed the unencrypted intermediate (<code>kubectl create secret ... -o yaml</code>) before <code>kubeseal</code>. Fix:
+- Pre-commit hook (<code>gitleaks</code>) blocks any commit with recognizable secret patterns.
+- Repository secret scanning (GitHub Advanced Security, Azure DevOps credential scanner).
+- <strong>Rotate the leaked secret immediately</strong> — removing it from Git doesn't remove it from clones/forks.
+- Long-term: migrate off Sealed Secrets to ESO so humans never handle plaintext.</p>
+<p><strong>Q4. Argo CD reports <code>ComparisonError: rpc error: code = Unknown desc = Manifest generation error</code>. Where do you look?</strong>
+- repo-server logs (<code>kubectl -n argocd logs deploy/argocd-repo-server</code>) — you'll see the exact Helm/Kustomize error.
+- Common causes: missing values file, Helm dependency not updated (<code>helm dependency update</code>), Kustomize overlay path wrong, out-of-memory on repo-server (big chart renders → raise <code>repoServer.resources</code>).
+- Transient: Git outage; add retries and DNS resolution checks.</p>
+<p><strong>Q5. Design GitOps for a regulated bank: production changes need two approvers and a change ticket.</strong>
+- Manifests repo with branch protection: 2 reviewers, required status checks (lint, validate, policy checks), signed commits, linear history.
+- CI validates every PR against OPA/Conftest policies (no <code>:latest</code>, resource limits, no privileged pods, image signature verified).
+- PR body requires a change-ticket ID (regex-checked); merge blocked without it. CI calls ServiceNow/Jira to validate the ticket is approved.
+- Argo CD <code>AppProject</code> restricts sources to this repo only.
+- SSO + Entra PIM / IAM Access Advisor for Argo CD admin access, just-in-time.
+- Audit trail: Git commits (who approved what, when) + Argo events + CloudTrail + SIEM.</p>
+<p><strong>Q6. You have 50 clusters across AWS and Azure. Single Argo CD or one per cluster?</strong>
+Depends on blast radius and compliance. Options:
+- <strong>One central Argo CD</strong> (one management cluster) → ApplicationSets fan-out; easiest to operate but a single failure/compromise impacts all clusters.
+- <strong>Regional Argo CD</strong> (one per geography or sovereignty boundary) → good balance.
+- <strong>Argo CD per cluster</strong> → strictest isolation, highest ops burden; use for highly regulated or sovereign clouds.
+Most orgs: <strong>hub Argo CD per environment tier</strong> (dev-hub manages dev clusters, prod-hub manages prod clusters), backed by GitOps bootstrapping (Argo CD manages itself).</p>
+<p><strong>Q7. Argo CD can't reach a private EKS API server. Options?</strong>
+- Deploy Argo CD <strong>inside</strong> that cluster (preferred).
+- Provide a bastion/proxy with a stable DNS endpoint reachable from the central Argo CD VPC (via Transit Gateway).
+- Use <strong>cluster-agent</strong> style tooling (e.g., Argo CD via an inbound tunnel from the target cluster — in-cluster "argocd agent" projects).</p>
+<p><strong>Q8. Argo CD pulls a Helm chart from a private OCI registry — how do you auth?</strong>
+Create a <code>repository</code> Secret in <code>argocd</code> namespace with <code>type: helm</code>, <code>enableOCI: true</code>, username/password or token. For AWS ECR: short-lived token script using IRSA (<code>aws ecr get-login-password</code>), store as <code>credentialTemplates</code>. For Azure ACR: Workload Identity + <code>az acr login</code>.</p>
+<p><strong>Q9. <code>PruneLast=true</code> and <code>ServerSideApply=true</code> — when do you combine them?</strong>
+<code>PruneLast</code> defers deletion of pruned resources until after everything else synced — safer for ordering (don't delete a Service before its new backend is ready). <code>ServerSideApply</code> ensures field-level merges with other controllers. Combine for safe rolling updates of multi-resource stacks (e.g., Istio Gateway → VirtualService).</p>
+<p><strong>Q10. A Rollouts canary passed at 50% then failed at 100% and the automatic rollback didn't work. Debug.</strong>
+- Check the <code>Rollout</code> events: analysis result at 100% step.
+- <code>kubectl argo rollouts status api</code> — stable/canary weights and traffic routing status.
+- Traffic routing provider (ALB/Istio) may have not updated weights — check the provider's resources (TargetGroupBinding, VirtualService).
+- <code>Rollout</code>'s <code>abortScaleDownDelaySeconds</code> — if the stable ReplicaSet was scaled to zero, there's nothing to roll back to. Ensure stable is kept running until canary promotes.</p>
+<p><strong>Q11. Argo CD's controller CPU is pegged at 100% with hundreds of apps. Scale plan?</strong>
+- Enable <strong>controller sharding</strong>: <code>--sharding.algorithm=round-robin</code>, add replicas, each replica owns a subset.
+- Increase <code>--application-controller-replicas</code>.
+- Raise <code>ARGOCD_K8S_CLIENT_QPS</code> / <code>BURST</code> if controller is API-rate-limited.
+- Cache misses on Redis → increase Redis replicas/memory.
+- Reduce reconcile frequency (<code>timeout.reconciliation: 300s</code>) if ≈3-min drift detection is acceptable.
+- Audit for apps syncing too frequently (image updater polling fast).</p>
+<p><strong>Q12. How would you implement "break-glass" to bypass Argo CD in an emergency?</strong>
+- Pre-provisioned break-glass IAM/K8s access (cluster-admin) stored in a sealed vault with audit.
+- When used: Argo CD application set to <strong>manual sync + no selfHeal</strong> so your emergency change isn't reverted.
+- Post-incident: codify the emergency change into Git and merge → Argo CD reconciles back to a synced state.
+- Alert on every break-glass use → post-mortem required.</p>
+<p><strong>Q13. Multi-tenant Argo CD: a tenant managed to create an Application targeting another tenant's namespace. What went wrong?</strong>
+Likely <code>AppProject</code> destinations used wildcards too generously or the tenant had RBAC to create Applications in a less-restrictive project. Fix:
+- <code>AppProject.destinations</code> uses exact namespace lists per tenant.
+- RBAC: <code>p, role:orders-dev, applications, create, orders/*, allow</code> — only within their project.
+- Admission control (Kyverno) on <code>Application</code> CRs validates namespace labels/prefix match the project.</p>
+<p><strong>Q14. Design a GitOps DR plan for an entire platform (Argo CD + 20 clusters + all apps).</strong>
+- Git is primary SoT, mirrored to a second provider + S3 <code>git bundle</code> nightly.
+- Argo CD manages itself via a bootstrap Application pointing to a <code>platform/</code> dir.
+- Cluster recreation: Terraform re-provisions cluster → Argo CD installed via bootstrap script → root app applied → all platform add-ons + tenants reconciled from Git → data restored via Velero (CSI snapshots) or app-level (pgBackRest, WAL-G).
+- Vault/External Secrets: cross-region replicated.
+- Documented RTO/RPO; drill quarterly; measure actual recovery time and iterate.</p>
+<p><strong>Q15. A badly-configured ApplicationSet created 500 Applications pointing to a non-existent cluster, flooding logs. Recovery?</strong>
+- Delete the ApplicationSet (owner-ref cleanup removes the generated Applications).
+- If the ApplicationSet is in Git and <code>selfHeal</code> recreates it, <strong>pause automation on the root app</strong> (<code>argocd app set root --sync-policy none</code>), fix the Git manifest, then resume.
+- Add a pre-merge check: ApplicationSet templates validated in CI with <code>argocd appset generate --dry-run</code>.
+- Alert on sudden spikes in Application count (Prometheus: <code>count(argocd_app_info)</code>).</p>
+<p><strong>Q16. How do you keep a Helm chart version pinned but still get security updates?</strong>
+Pin to a <strong>minor</strong> version with a floating patch (<code>targetRevision: 1.15.*</code>) and run a dependency bot (Renovate/Dependabot) on the manifests repo to open PRs for patch bumps. Each PR triggers CI/dev sync; manual review → prod. Avoid <code>targetRevision: HEAD</code> or <code>*</code> globally.</p>
+<p><strong>Q17. Argo CD UI shows your app as <strong>Healthy</strong> but users report errors. Why?</strong>
+Health assessment is per-resource (Deployment ready, pods Running). It doesn't know about application-level correctness. Add:
+- <code>PostSync</code> hook that runs smoke tests and fails the sync on error (visible as <code>SyncFailed</code>).
+- Argo Rollouts analysis gating on real SLIs.
+- External synthetic monitoring (Datadog, Checkly) triggering alerts regardless of Argo state.</p>
+<p><strong>Q18. Argo CD vs Flux — when do you pick which?</strong>
+- <strong>Argo CD</strong>: rich UI, multi-tenant projects, ApplicationSet, SSO out of the box, better CLI/UX for operators.
+- <strong>Flux</strong>: kustomize-first, lighter-weight, GitOps Toolkit (modular — source/kustomize/helm/notification controllers), strong CLI, easier automation of image updates.
+- Pick Argo CD for human-operator-heavy environments; Flux for fully automated/opinionated platforms. Both are CNCF graduated.</p>
+<p><strong>Q19. Argo CD is syncing every few seconds, hammering the API. Cause and fix?</strong>
+Likely a resource has an immutable field that makes the dry-run compare always show diff, triggering endless sync attempts. Fix:
+- <code>syncOptions: ApplyOutOfSyncOnly=true</code>.
+- <code>syncOptions: ServerSideApply=true</code> (better field tracking).
+- Identify the offending resource: <code>argocd app diff &lt;app&gt;</code> and look for repeating fields.
+- Add <code>ignoreDifferences</code> for fields set by mutating webhooks (<code>istio-injection</code>, <code>linkerd</code>, service-mesh sidecar containers).</p>
+<p><strong>Q20. Post-mortem: a change merged to <code>main</code> destroyed prod. What GitOps-specific controls should you add?</strong>
+- Require PR + reviewers + CI on the manifests repo; disallow direct push to <code>main</code>.
+- <strong>Signed commits</strong> (<code>signatureKeys</code> in AppProject).
+- <strong>Preview environments</strong> for manifest changes (ApplicationSet renders to an ephemeral namespace per PR).
+- <strong>Policy-as-code</strong> in CI: <code>conftest</code>/<code>kyverno test</code>/<code>datree</code> block risky changes (no privileged, no <code>*</code> RBAC, resource limits present, labels enforced).
+- Promotion flow: dev auto-sync, stage auto-sync with analysis gates, prod manual approval via Argo CD RBAC (<code>sync</code> permission to specific humans/groups only).
+- <code>prune=false</code> for critical resources during the first 24h of a new app; enable only after verification.
+- Post-incident: reproduce the change in dev, write a regression test, codify the policy that would have caught it.</p>
+<hr>
+<p><strong>End of Module 7.</strong> Reply <strong>"Next"</strong> to continue with Module 8 — SRE, Observability, Prometheus &amp; Grafana.</p></body></html>

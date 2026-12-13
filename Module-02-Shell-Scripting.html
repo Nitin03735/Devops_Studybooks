@@ -1,0 +1,816 @@
+<!doctype html><html><head><meta charset='utf-8'><title>Module 02 Shell Scripting</title>
+<style>
+  :root { --fg:#1f2328; --muted:#656d76; --accent:#0969da; --code-bg:#f6f8fa;
+          --border:#d0d7de; --heading:#0b1220; --kbd:#1f2937; }
+  * { box-sizing: border-box; }
+  html, body { margin:0; padding:0; }
+  body {
+    font-family: -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    color: var(--fg); line-height: 1.55; font-size: 11.5pt;
+    padding: 28px 44px 60px 44px;
+  }
+  h1, h2, h3, h4 { color: var(--heading); line-height: 1.25; margin-top: 1.6em; }
+  h1 { font-size: 26pt; border-bottom: 2px solid var(--border); padding-bottom: 8px; margin-top: 0; }
+  h2 { font-size: 18pt; border-bottom: 1px solid var(--border); padding-bottom: 6px; }
+  h3 { font-size: 14pt; }
+  h4 { font-size: 12pt; color: var(--accent); }
+  p  { margin: .6em 0; }
+  a  { color: var(--accent); text-decoration: none; }
+  strong { color: #111; }
+  blockquote {
+    margin: 1em 0; padding: .4em 1em; color: var(--muted);
+    border-left: 4px solid var(--border); background: #f8fafc;
+  }
+  ul, ol { padding-left: 1.4em; }
+  li { margin: .18em 0; }
+  code {
+    font-family: "Cascadia Code", Consolas, "SF Mono", Menlo, monospace;
+    background: var(--code-bg); padding: .12em .35em; border-radius: 4px;
+    font-size: 92%;
+  }
+  pre {
+    background: var(--code-bg); padding: 12px 14px; border-radius: 6px;
+    border: 1px solid var(--border); overflow-x: auto; font-size: 9.5pt; line-height: 1.45;
+    page-break-inside: avoid;
+  }
+  pre code { background: transparent; padding: 0; font-size: inherit; }
+  table {
+    border-collapse: collapse; margin: 1em 0; width: 100%; font-size: 10.5pt;
+    page-break-inside: avoid;
+  }
+  th, td { border: 1px solid var(--border); padding: 6px 10px; text-align: left; vertical-align: top; }
+  th { background: #f6f8fa; }
+  tr:nth-child(2n) td { background: #fbfcfd; }
+  hr { border: none; border-top: 1px solid var(--border); margin: 2em 0; }
+
+  /* Question headings look (bold inline) */
+  p strong:first-child { color: #0b1220; }
+
+  /* Print tweaks */
+  @page { size: A4; margin: 14mm 14mm 16mm 14mm; }
+  h1, h2, h3 { page-break-after: avoid; }
+  pre, table, blockquote { page-break-inside: avoid; }
+
+  /* Title header */
+  .doc-header {
+    border: 1px solid var(--border); border-radius: 8px;
+    padding: 14px 18px; background: linear-gradient(180deg,#f8fafc,#ffffff);
+    margin-bottom: 20px;
+  }
+  .doc-header .meta { color: var(--muted); font-size: 10pt; margin-top: 4px; }
+</style>
+</head><body><div class="doc-header"><div style="font-weight:700;font-size:14pt;">DevOps Interview Study Book &amp; Fast-Track Runbook</div><div class="meta">File: Module-02-Shell-Scripting.md</div></div><h1 id="module-2-shell-scripting-bash">Module 2 — Shell Scripting (Bash)</h1>
+<blockquote>
+<p>Part of the <strong>DevOps Interview Study Book &amp; Fast-Track Runbook</strong>
+Structure: Fast-Track Runbook → Real-World Code Snippets → Tiered Scenario-Based Q&amp;A (Basic / Intermediate / Advanced).</p>
+</blockquote>
+<hr>
+<h2 id="table-of-contents">Table of Contents</h2>
+<ol>
+<li><a href="#1-fast-track-runbook-cheat-sheet">Fast-Track Runbook (Cheat Sheet)</a></li>
+<li><a href="#2-real-world-code-snippets">Real-World Code Snippets</a></li>
+<li><a href="#3-tiered-scenario-based-interview-qa">Tiered Scenario-Based Interview Q&amp;A</a></li>
+</ol>
+<hr>
+<h2 id="1-fast-track-runbook-cheat-sheet">1. Fast-Track Runbook (Cheat Sheet)</h2>
+<h3 id="shebang-strict-mode-every-production-script-starts-like-this">Shebang &amp; Strict Mode (every production script starts like this)</h3>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code><span style="color: #60A0B0; font-style: italic">#!/usr/bin/env bash</span>
+<span style="color: #007020">set</span><span style="color: #BBB"> </span>-Eeuo<span style="color: #BBB"> </span>pipefail<span style="color: #BBB">            </span><span style="color: #60A0B0; font-style: italic"># E: ERR trap inherited | e: exit on error | u: unset var is error | o pipefail: pipe fails if ANY cmd fails</span>
+<span style="color: #BB60D5">IFS</span><span style="color: #666">=</span><span style="color: #4070A0">$'\n\t'</span><span style="color: #BBB">                   </span><span style="color: #60A0B0; font-style: italic"># safer word splitting (no space surprises in for-loops)</span>
+<span style="color: #007020">umask</span><span style="color: #BBB"> </span><span style="color: #40A070">027</span><span style="color: #BBB">                     </span><span style="color: #60A0B0; font-style: italic"># new files: owner rw, group r, world nothing</span>
+</code></pre></div>
+
+<ul>
+<li><code>set -e</code> alone is <strong>not enough</strong> — pipelines and subshells can swallow errors. Always combine with <code>pipefail</code>.</li>
+<li><code>set -u</code> catches typos like <code>$USR</code> instead of <code>$USER</code> before they wipe <code>/</code>.</li>
+<li>Use <code>|| true</code> to deliberately opt out for one command.</li>
+</ul>
+<h3 id="variables-quoting-the-1-source-of-bugs">Variables &amp; Quoting (the #1 source of bugs)</h3>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code><span style="color: #BB60D5">name</span><span style="color: #666">=</span><span style="color: #4070A0">"jane doe"</span>
+<span style="color: #007020">echo</span><span style="color: #BBB"> </span><span style="color: #4070A0">"</span><span style="color: #BB60D5">$name</span><span style="color: #4070A0">"</span><span style="color: #BBB">        </span><span style="color: #60A0B0; font-style: italic"># jane doe        ✅ always quote variables</span>
+<span style="color: #007020">echo</span><span style="color: #BBB"> </span><span style="color: #BB60D5">$name</span><span style="color: #BBB">          </span><span style="color: #60A0B0; font-style: italic"># jane doe        ❌ word-split, globbed</span>
+<span style="color: #007020">echo</span><span style="color: #BBB"> </span><span style="color: #4070A0">'$name'</span><span style="color: #BBB">        </span><span style="color: #60A0B0; font-style: italic"># $name            (single quotes: no expansion)</span>
+<span style="color: #007020">echo</span><span style="color: #BBB"> </span><span style="color: #4070A0">"</span><span style="color: #70A0D0; font-style: italic">${</span><span style="color: #BB60D5">name</span>^^<span style="color: #70A0D0; font-style: italic">}</span><span style="color: #4070A0">"</span><span style="color: #BBB">    </span><span style="color: #60A0B0; font-style: italic"># JANE DOE         (uppercase)</span>
+</code></pre></div>
+
+<p>Rule: <strong>quote every variable and every command substitution</strong> unless you specifically want splitting/globbing.</p>
+<h3 id="parameter-expansion-built-in-string-ops-no-sed-needed">Parameter Expansion (built-in string ops — no <code>sed</code> needed)</h3>
+<table>
+<thead>
+<tr>
+<th>Expression</th>
+<th>Meaning</th>
+<th>Example (<code>f="/var/log/app.log"</code>)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>${var}</code></td>
+<td>value</td>
+<td><code>/var/log/app.log</code></td>
+</tr>
+<tr>
+<td><code>${var:-default}</code></td>
+<td>default if unset/empty</td>
+<td><code>${LOG:-/tmp/x}</code></td>
+</tr>
+<tr>
+<td><code>${var:=default}</code></td>
+<td>assign default</td>
+<td><code>${LOG:=/tmp/x}</code></td>
+</tr>
+<tr>
+<td><code>${var:?msg}</code></td>
+<td>abort if unset</td>
+<td><code>${API_KEY:?must set}</code></td>
+</tr>
+<tr>
+<td><code>${#var}</code></td>
+<td>length</td>
+<td><code>17</code></td>
+</tr>
+<tr>
+<td><code>${var#pat}</code> / <code>${var##pat}</code></td>
+<td>strip shortest / longest <strong>prefix</strong></td>
+<td><code>${f##*/}</code> → <code>app.log</code></td>
+</tr>
+<tr>
+<td><code>${var%pat}</code> / <code>${var%%pat}</code></td>
+<td>strip shortest / longest <strong>suffix</strong></td>
+<td><code>${f%.log}</code> → <code>/var/log/app</code></td>
+</tr>
+<tr>
+<td><code>${var/old/new}</code> / <code>${var//old/new}</code></td>
+<td>replace first / all</td>
+<td><code>${f//\//_}</code> → <code>_var_log_app.log</code></td>
+</tr>
+<tr>
+<td><code>${var:offset:len}</code></td>
+<td>substring</td>
+<td><code>${f:5:3}</code> → <code>log</code></td>
+</tr>
+<tr>
+<td><code>${var^^}</code> / <code>${var,,}</code></td>
+<td>upper / lower case</td>
+<td></td>
+</tr>
+</tbody>
+</table>
+<h3 id="arrays">Arrays</h3>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code><span style="color: #60A0B0; font-style: italic"># Indexed</span>
+<span style="color: #BB60D5">hosts</span><span style="color: #666">=(</span>web01<span style="color: #BBB"> </span>web02<span style="color: #BBB"> </span>web03<span style="color: #666">)</span>
+<span style="color: #007020">echo</span><span style="color: #BBB"> </span><span style="color: #4070A0">"</span><span style="color: #70A0D0; font-style: italic">${</span><span style="color: #BB60D5">hosts</span>[0]<span style="color: #70A0D0; font-style: italic">}</span><span style="color: #4070A0">"</span><span style="color: #BBB">           </span><span style="color: #60A0B0; font-style: italic"># web01</span>
+<span style="color: #007020">echo</span><span style="color: #BBB"> </span><span style="color: #4070A0">"</span><span style="color: #70A0D0; font-style: italic">${#</span><span style="color: #BB60D5">hosts</span>[@]<span style="color: #70A0D0; font-style: italic">}</span><span style="color: #4070A0">"</span><span style="color: #BBB">          </span><span style="color: #60A0B0; font-style: italic"># 3  (count)</span>
+<span style="color: #BB60D5">hosts</span><span style="color: #666">+=(</span>web04<span style="color: #666">)</span><span style="color: #BBB">               </span><span style="color: #60A0B0; font-style: italic"># append</span>
+<span style="color: #007020; font-weight: bold">for</span><span style="color: #BBB"> </span>h<span style="color: #BBB"> </span><span style="color: #007020; font-weight: bold">in</span><span style="color: #BBB"> </span><span style="color: #4070A0">"</span><span style="color: #70A0D0; font-style: italic">${</span><span style="color: #BB60D5">hosts</span>[@]<span style="color: #70A0D0; font-style: italic">}</span><span style="color: #4070A0">"</span>;<span style="color: #BBB"> </span><span style="color: #007020; font-weight: bold">do</span><span style="color: #BBB"> </span><span style="color: #007020">echo</span><span style="color: #BBB"> </span><span style="color: #4070A0">"</span><span style="color: #BB60D5">$h</span><span style="color: #4070A0">"</span>;<span style="color: #BBB"> </span><span style="color: #007020; font-weight: bold">done</span>
+
+<span style="color: #60A0B0; font-style: italic"># Associative (bash 4+)</span>
+<span style="color: #007020">declare</span><span style="color: #BBB"> </span>-A<span style="color: #BBB"> </span>region
+region<span style="color: #666">[</span>us<span style="color: #666">]=</span><span style="color: #4070A0">"us-east-1"</span>
+region<span style="color: #666">[</span>eu<span style="color: #666">]=</span><span style="color: #4070A0">"eu-west-1"</span>
+<span style="color: #007020">echo</span><span style="color: #BBB"> </span><span style="color: #4070A0">"</span><span style="color: #70A0D0; font-style: italic">${</span><span style="color: #BB60D5">region</span>[us]<span style="color: #70A0D0; font-style: italic">}</span><span style="color: #4070A0">"</span>
+<span style="color: #007020; font-weight: bold">for</span><span style="color: #BBB"> </span>k<span style="color: #BBB"> </span><span style="color: #007020; font-weight: bold">in</span><span style="color: #BBB"> </span><span style="color: #4070A0">"</span><span style="color: #70A0D0; font-style: italic">${</span>!region[@]<span style="color: #70A0D0; font-style: italic">}</span><span style="color: #4070A0">"</span>;<span style="color: #BBB"> </span><span style="color: #007020; font-weight: bold">do</span><span style="color: #BBB"> </span><span style="color: #007020">echo</span><span style="color: #BBB"> </span><span style="color: #4070A0">"</span><span style="color: #BB60D5">$k</span><span style="color: #4070A0">=</span><span style="color: #70A0D0; font-style: italic">${</span><span style="color: #BB60D5">region</span>[<span style="color: #BB60D5">$k</span>]<span style="color: #70A0D0; font-style: italic">}</span><span style="color: #4070A0">"</span>;<span style="color: #BBB"> </span><span style="color: #007020; font-weight: bold">done</span>
+</code></pre></div>
+
+<h3 id="control-flow">Control Flow</h3>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code><span style="color: #60A0B0; font-style: italic"># if / elif / else — test with [[ ]] (bash) not [ ] (POSIX)</span>
+<span style="color: #007020; font-weight: bold">if</span><span style="color: #BBB"> </span><span style="color: #666">[[</span><span style="color: #BBB"> </span>-f<span style="color: #BBB"> </span><span style="color: #4070A0">"</span><span style="color: #BB60D5">$file</span><span style="color: #4070A0">"</span><span style="color: #BBB"> </span><span style="color: #666">&amp;&amp;</span><span style="color: #BBB"> </span>-s<span style="color: #BBB"> </span><span style="color: #4070A0">"</span><span style="color: #BB60D5">$file</span><span style="color: #4070A0">"</span><span style="color: #BBB"> </span><span style="color: #666">]]</span>;<span style="color: #BBB"> </span><span style="color: #007020; font-weight: bold">then</span><span style="color: #BBB">        </span><span style="color: #60A0B0; font-style: italic"># exists AND non-empty</span>
+<span style="color: #BBB">  </span>:
+<span style="color: #007020; font-weight: bold">elif</span><span style="color: #BBB"> </span><span style="color: #666">[[</span><span style="color: #BBB"> </span><span style="color: #4070A0">"</span><span style="color: #BB60D5">$env</span><span style="color: #4070A0">"</span><span style="color: #BBB"> </span><span style="color: #666">=</span>~<span style="color: #BBB"> </span>^<span style="color: #666">(</span>prod|stage<span style="color: #666">)</span>$<span style="color: #BBB"> </span><span style="color: #666">]]</span>;<span style="color: #BBB"> </span><span style="color: #007020; font-weight: bold">then</span><span style="color: #BBB">      </span><span style="color: #60A0B0; font-style: italic"># regex</span>
+<span style="color: #BBB">  </span>:
+<span style="color: #007020; font-weight: bold">fi</span>
+
+<span style="color: #60A0B0; font-style: italic"># case — pattern matching</span>
+<span style="color: #007020; font-weight: bold">case</span><span style="color: #BBB"> </span><span style="color: #4070A0">"</span><span style="color: #BB60D5">$1</span><span style="color: #4070A0">"</span><span style="color: #BBB"> </span><span style="color: #007020; font-weight: bold">in</span>
+<span style="color: #BBB">  </span>start|up<span style="color: #666">)</span><span style="color: #BBB">     </span>start_svc<span style="color: #BBB"> </span>;;
+<span style="color: #BBB">  </span>stop|down<span style="color: #666">)</span><span style="color: #BBB">    </span>stop_svc<span style="color: #BBB"> </span>;;
+<span style="color: #BBB">  </span>reload|-r<span style="color: #666">)</span><span style="color: #BBB">    </span><span style="color: #007020">kill</span><span style="color: #BBB"> </span>-HUP<span style="color: #BBB"> </span><span style="color: #4070A0">"</span><span style="color: #BB60D5">$pid</span><span style="color: #4070A0">"</span><span style="color: #BBB"> </span>;;
+<span style="color: #BBB">  </span>*<span style="color: #666">)</span><span style="color: #BBB">            </span><span style="color: #007020">echo</span><span style="color: #BBB"> </span><span style="color: #4070A0">"usage: </span><span style="color: #BB60D5">$0</span><span style="color: #4070A0"> {start|stop|reload}"</span><span style="color: #BBB"> </span>&gt;&amp;<span style="color: #40A070">2</span>;<span style="color: #BBB"> </span><span style="color: #007020">exit</span><span style="color: #BBB"> </span><span style="color: #40A070">2</span><span style="color: #BBB"> </span>;;
+<span style="color: #007020; font-weight: bold">esac</span>
+
+<span style="color: #60A0B0; font-style: italic"># for over an array</span>
+<span style="color: #007020; font-weight: bold">for</span><span style="color: #BBB"> </span>h<span style="color: #BBB"> </span><span style="color: #007020; font-weight: bold">in</span><span style="color: #BBB"> </span><span style="color: #4070A0">"</span><span style="color: #70A0D0; font-style: italic">${</span><span style="color: #BB60D5">hosts</span>[@]<span style="color: #70A0D0; font-style: italic">}</span><span style="color: #4070A0">"</span>;<span style="color: #BBB"> </span><span style="color: #007020; font-weight: bold">do</span><span style="color: #BBB"> </span>ssh<span style="color: #BBB"> </span><span style="color: #4070A0">"</span><span style="color: #BB60D5">$h</span><span style="color: #4070A0">"</span><span style="color: #BBB"> </span>uptime;<span style="color: #BBB"> </span><span style="color: #007020; font-weight: bold">done</span>
+
+<span style="color: #60A0B0; font-style: italic"># C-style</span>
+<span style="color: #007020; font-weight: bold">for</span><span style="color: #BBB"> </span><span style="color: #666">((</span><span style="color: #BB60D5">i</span><span style="color: #666">=</span><span style="color: #40A070">0</span>;<span style="color: #BBB"> </span>i&lt;<span style="color: #40A070">10</span>;<span style="color: #BBB"> </span>i++<span style="color: #666">))</span>;<span style="color: #BBB"> </span><span style="color: #007020; font-weight: bold">do</span><span style="color: #BBB"> </span><span style="color: #007020">echo</span><span style="color: #BBB"> </span><span style="color: #4070A0">"</span><span style="color: #BB60D5">$i</span><span style="color: #4070A0">"</span>;<span style="color: #BBB"> </span><span style="color: #007020; font-weight: bold">done</span>
+
+<span style="color: #60A0B0; font-style: italic"># while reading a file (safest pattern)</span>
+<span style="color: #007020; font-weight: bold">while</span><span style="color: #BBB"> </span><span style="color: #BB60D5">IFS</span><span style="color: #666">=</span><span style="color: #BBB"> </span><span style="color: #007020">read</span><span style="color: #BBB"> </span>-r<span style="color: #BBB"> </span>line;<span style="color: #BBB"> </span><span style="color: #007020; font-weight: bold">do</span><span style="color: #BBB"> </span><span style="color: #007020">printf</span><span style="color: #BBB"> </span><span style="color: #4070A0">'%s\n'</span><span style="color: #BBB"> </span><span style="color: #4070A0">"</span><span style="color: #BB60D5">$line</span><span style="color: #4070A0">"</span>;<span style="color: #BBB"> </span><span style="color: #007020; font-weight: bold">done</span><span style="color: #BBB"> </span>&lt;<span style="color: #BBB"> </span><span style="color: #4070A0">"</span><span style="color: #BB60D5">$file</span><span style="color: #4070A0">"</span>
+</code></pre></div>
+
+<p><strong><code>[[ ]]</code> test operators you must know:</strong></p>
+<table>
+<thead>
+<tr>
+<th>Test</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>-f</code>, <code>-d</code>, <code>-e</code>, <code>-s</code>, <code>-r</code>, <code>-w</code>, <code>-x</code></td>
+<td>file/dir, exists, size&gt;0, readable, writable, executable</td>
+</tr>
+<tr>
+<td><code>-z</code>, <code>-n</code></td>
+<td>string is empty / non-empty</td>
+</tr>
+<tr>
+<td><code>==</code>, <code>!=</code>, <code>=~</code></td>
+<td>string equal, not equal, regex</td>
+</tr>
+<tr>
+<td><code>-eq</code>, <code>-ne</code>, <code>-lt</code>, <code>-le</code>, <code>-gt</code>, <code>-ge</code></td>
+<td>integer compare</td>
+</tr>
+<tr>
+<td><code>&amp;&amp;</code>, <code>||</code>, <code>!</code></td>
+<td>logical</td>
+</tr>
+</tbody>
+</table>
+<h3 id="functions">Functions</h3>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code>deploy<span style="color: #666">()</span><span style="color: #BBB"> </span><span style="color: #666">{</span>
+<span style="color: #BBB">  </span><span style="color: #007020">local</span><span style="color: #BBB"> </span><span style="color: #BB60D5">env</span><span style="color: #666">=</span><span style="color: #4070A0">"</span><span style="color: #BB60D5">$1</span><span style="color: #4070A0">"</span><span style="color: #BBB">              </span><span style="color: #60A0B0; font-style: italic"># always 'local' — avoid globals</span>
+<span style="color: #BBB">  </span><span style="color: #007020">local</span><span style="color: #BBB"> </span>-r<span style="color: #BBB"> </span><span style="color: #BB60D5">app</span><span style="color: #666">=</span><span style="color: #4070A0">"</span><span style="color: #70A0D0; font-style: italic">${</span><span style="color: #BB60D5">2</span>:?app required<span style="color: #70A0D0; font-style: italic">}</span><span style="color: #4070A0">"</span>
+<span style="color: #BBB">  </span><span style="color: #007020">echo</span><span style="color: #BBB"> </span><span style="color: #4070A0">"deploying </span><span style="color: #BB60D5">$app</span><span style="color: #4070A0"> to </span><span style="color: #BB60D5">$env</span><span style="color: #4070A0">"</span>
+<span style="color: #BBB">  </span><span style="color: #007020; font-weight: bold">return</span><span style="color: #BBB"> </span><span style="color: #40A070">0</span>
+<span style="color: #666">}</span>
+deploy<span style="color: #BBB"> </span>prod<span style="color: #BBB"> </span>api
+</code></pre></div>
+
+<ul>
+<li>All vars default to <strong>global</strong>. Use <code>local</code> / <code>declare -r</code> (readonly).</li>
+<li>Return codes are 0–255. Use <code>echo</code>/<code>printf</code> to return strings; capture via <code>$(fn)</code>.</li>
+</ul>
+<h3 id="io-redirection">I/O Redirection</h3>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code>cmd<span style="color: #BBB"> </span>&gt;<span style="color: #BBB"> </span>out.log<span style="color: #BBB"> </span><span style="color: #40A070">2</span>&gt;<span style="color: #BBB"> </span>err.log<span style="color: #BBB">          </span><span style="color: #60A0B0; font-style: italic"># separate stdout and stderr</span>
+cmd<span style="color: #BBB"> </span>&gt;<span style="color: #BBB"> </span>combined.log<span style="color: #BBB"> </span><span style="color: #40A070">2</span>&gt;&amp;<span style="color: #40A070">1</span><span style="color: #BBB">           </span><span style="color: #60A0B0; font-style: italic"># merge both into file (order matters)</span>
+cmd<span style="color: #BBB"> </span>&amp;&gt;<span style="color: #BBB"> </span>combined.log<span style="color: #BBB">               </span><span style="color: #60A0B0; font-style: italic"># bash shortcut for both</span>
+cmd<span style="color: #BBB"> </span>&lt;<span style="color: #BBB"> </span>input.txt<span style="color: #BBB">                   </span><span style="color: #60A0B0; font-style: italic"># stdin from file</span>
+cmd<span style="color: #BBB"> </span><span style="color: #4070A0">&lt;&lt; 'EOF'                      # heredoc (single-quoted EOF</span><span style="color: #BBB"> </span><span style="color: #666">=</span><span style="color: #BBB"> </span>no<span style="color: #BBB"> </span>expansion<span style="color: #666">)</span>
+raw<span style="color: #BBB"> </span><span style="color: #BB60D5">$literal</span><span style="color: #BBB"> </span>text
+EOF
+cmd<span style="color: #BBB"> </span><span style="color: #666">&lt;&lt;&lt;</span><span style="color: #BBB"> </span><span style="color: #4070A0">"one-line input"</span><span style="color: #BBB">          </span><span style="color: #60A0B0; font-style: italic"># here-string</span>
+<span style="color: #007020">exec</span><span style="color: #BBB"> </span><span style="color: #40A070">3</span>&gt;&gt;audit.log<span style="color: #BBB">                 </span><span style="color: #60A0B0; font-style: italic"># open fd 3 for appending for the whole script</span>
+<span style="color: #007020">echo</span><span style="color: #BBB"> </span><span style="color: #4070A0">"event"</span><span style="color: #BBB"> </span>&gt;&amp;<span style="color: #40A070">3</span>
+</code></pre></div>
+
+<h3 id="process-substitution-pipes">Process Substitution &amp; Pipes</h3>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code>diff<span style="color: #BBB"> </span>&lt;<span style="color: #666">(</span>sort<span style="color: #BBB"> </span>a.txt<span style="color: #666">)</span><span style="color: #BBB"> </span>&lt;<span style="color: #666">(</span>sort<span style="color: #BBB"> </span>b.txt<span style="color: #666">)</span><span style="color: #BBB">  </span><span style="color: #60A0B0; font-style: italic"># treat command output as a file</span>
+tee<span style="color: #BBB"> </span>-a<span style="color: #BBB"> </span>/var/log/run.log<span style="color: #BBB"> </span>&lt;<span style="color: #BBB"> </span>&lt;<span style="color: #666">(</span>./slow.sh<span style="color: #666">)</span>
+</code></pre></div>
+
+<ul>
+<li><code>|</code>  pipes stdout into next command's stdin.</li>
+<li><code>|&amp;</code> pipes <strong>both</strong> stdout + stderr (shortcut for <code>2&gt;&amp;1 |</code>).</li>
+<li>Each pipeline stage runs in its own subshell → variables set inside don't escape.</li>
+</ul>
+<h3 id="exit-codes-error-handling">Exit Codes &amp; Error Handling</h3>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code>cmd
+<span style="color: #BB60D5">rc</span><span style="color: #666">=</span><span style="color: #BB60D5">$?</span><span style="color: #BBB">                                </span><span style="color: #60A0B0; font-style: italic"># capture immediately (next cmd overwrites $?)</span>
+<span style="color: #666">[[</span><span style="color: #BBB"> </span><span style="color: #BB60D5">$rc</span><span style="color: #BBB"> </span>-eq<span style="color: #BBB"> </span><span style="color: #40A070">0</span><span style="color: #BBB"> </span><span style="color: #666">]]</span><span style="color: #BBB"> </span><span style="color: #666">||</span><span style="color: #BBB"> </span><span style="color: #666">{</span><span style="color: #BBB"> </span><span style="color: #007020">echo</span><span style="color: #BBB"> </span><span style="color: #4070A0">"cmd failed: </span><span style="color: #BB60D5">$rc</span><span style="color: #4070A0">"</span><span style="color: #BBB"> </span>&gt;&amp;<span style="color: #40A070">2</span>;<span style="color: #BBB"> </span><span style="color: #007020">exit</span><span style="color: #BBB"> </span><span style="color: #4070A0">"</span><span style="color: #BB60D5">$rc</span><span style="color: #4070A0">"</span>;<span style="color: #BBB"> </span><span style="color: #666">}</span>
+
+<span style="color: #60A0B0; font-style: italic"># trap on error, with context</span>
+err<span style="color: #666">()</span><span style="color: #BBB"> </span><span style="color: #666">{</span>
+<span style="color: #BBB">  </span><span style="color: #007020">local</span><span style="color: #BBB"> </span><span style="color: #BB60D5">line</span><span style="color: #666">=</span><span style="color: #BB60D5">$1</span><span style="color: #BBB"> </span><span style="color: #BB60D5">cmd</span><span style="color: #666">=</span><span style="color: #BB60D5">$2</span><span style="color: #BBB"> </span><span style="color: #BB60D5">rc</span><span style="color: #666">=</span><span style="color: #BB60D5">$3</span>
+<span style="color: #BBB">  </span><span style="color: #007020">printf</span><span style="color: #BBB"> </span><span style="color: #4070A0">'ERROR line %s (rc=%s): %s\n'</span><span style="color: #BBB"> </span><span style="color: #4070A0">"</span><span style="color: #BB60D5">$line</span><span style="color: #4070A0">"</span><span style="color: #BBB"> </span><span style="color: #4070A0">"</span><span style="color: #BB60D5">$rc</span><span style="color: #4070A0">"</span><span style="color: #BBB"> </span><span style="color: #4070A0">"</span><span style="color: #BB60D5">$cmd</span><span style="color: #4070A0">"</span><span style="color: #BBB"> </span>&gt;&amp;<span style="color: #40A070">2</span>
+<span style="color: #666">}</span>
+<span style="color: #007020">trap</span><span style="color: #BBB"> </span><span style="color: #4070A0">'err "$LINENO" "$BASH_COMMAND" "$?"'</span><span style="color: #BBB"> </span>ERR
+
+<span style="color: #60A0B0; font-style: italic"># always-run cleanup</span>
+cleanup<span style="color: #666">()</span><span style="color: #BBB"> </span><span style="color: #666">{</span><span style="color: #BBB"> </span>rm<span style="color: #BBB"> </span>-rf<span style="color: #BBB"> </span><span style="color: #4070A0">"</span><span style="color: #70A0D0; font-style: italic">${</span><span style="color: #BB60D5">TMPDIR</span><span style="color: #007020; font-weight: bold">:-</span><span style="color: #70A0D0; font-style: italic">}</span><span style="color: #4070A0">"</span>;<span style="color: #BBB"> </span><span style="color: #666">}</span>
+<span style="color: #007020">trap</span><span style="color: #BBB"> </span>cleanup<span style="color: #BBB"> </span>EXIT<span style="color: #BBB"> </span>INT<span style="color: #BBB"> </span>TERM
+</code></pre></div>
+
+<p>Standard exit code conventions:</p>
+<table>
+<thead>
+<tr>
+<th>Code</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0</code></td>
+<td>success</td>
+</tr>
+<tr>
+<td><code>1</code></td>
+<td>general error</td>
+</tr>
+<tr>
+<td><code>2</code></td>
+<td>misuse (bad args)</td>
+</tr>
+<tr>
+<td><code>126</code></td>
+<td>not executable</td>
+</tr>
+<tr>
+<td><code>127</code></td>
+<td>command not found</td>
+</tr>
+<tr>
+<td><code>128+N</code></td>
+<td>killed by signal N (<code>130</code> = SIGINT / Ctrl-C)</td>
+</tr>
+</tbody>
+</table>
+<h3 id="argument-parsing-with-getopts">Argument Parsing with <code>getopts</code></h3>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code>usage<span style="color: #666">()</span><span style="color: #BBB"> </span><span style="color: #666">{</span><span style="color: #BBB"> </span><span style="color: #007020">echo</span><span style="color: #BBB"> </span><span style="color: #4070A0">"usage: </span><span style="color: #BB60D5">$0</span><span style="color: #4070A0"> -e &lt;env&gt; [-d] [-f file]"</span><span style="color: #BBB"> </span>&gt;&amp;<span style="color: #40A070">2</span>;<span style="color: #BBB"> </span><span style="color: #007020">exit</span><span style="color: #BBB"> </span><span style="color: #40A070">2</span>;<span style="color: #BBB"> </span><span style="color: #666">}</span>
+<span style="color: #BB60D5">env</span><span style="color: #666">=</span><span style="color: #4070A0">""</span><span style="color: #BBB"> </span><span style="color: #BB60D5">dry</span><span style="color: #666">=</span><span style="color: #40A070">0</span><span style="color: #BBB"> </span><span style="color: #BB60D5">file</span><span style="color: #666">=</span><span style="color: #4070A0">""</span>
+<span style="color: #007020; font-weight: bold">while</span><span style="color: #BBB"> </span><span style="color: #007020">getopts</span><span style="color: #BBB"> </span><span style="color: #4070A0">":e:df:h"</span><span style="color: #BBB"> </span>opt;<span style="color: #BBB"> </span><span style="color: #007020; font-weight: bold">do</span>
+<span style="color: #BBB">  </span><span style="color: #007020; font-weight: bold">case</span><span style="color: #BBB"> </span><span style="color: #4070A0">"</span><span style="color: #BB60D5">$opt</span><span style="color: #4070A0">"</span><span style="color: #BBB"> </span><span style="color: #007020; font-weight: bold">in</span>
+<span style="color: #BBB">    </span>e<span style="color: #666">)</span><span style="color: #BBB"> </span><span style="color: #BB60D5">env</span><span style="color: #666">=</span><span style="color: #BB60D5">$OPTARG</span><span style="color: #BBB"> </span>;;
+<span style="color: #BBB">    </span>d<span style="color: #666">)</span><span style="color: #BBB"> </span><span style="color: #BB60D5">dry</span><span style="color: #666">=</span><span style="color: #40A070">1</span><span style="color: #BBB"> </span>;;
+<span style="color: #BBB">    </span>f<span style="color: #666">)</span><span style="color: #BBB"> </span><span style="color: #BB60D5">file</span><span style="color: #666">=</span><span style="color: #BB60D5">$OPTARG</span><span style="color: #BBB"> </span>;;
+<span style="color: #BBB">    </span>h<span style="color: #666">)</span><span style="color: #BBB"> </span>usage<span style="color: #BBB"> </span>;;
+<span style="color: #BBB">    </span>:<span style="color: #666">)</span><span style="color: #BBB"> </span><span style="color: #007020">echo</span><span style="color: #BBB"> </span><span style="color: #4070A0">"missing arg for -</span><span style="color: #BB60D5">$OPTARG</span><span style="color: #4070A0">"</span><span style="color: #BBB"> </span>&gt;&amp;<span style="color: #40A070">2</span>;<span style="color: #BBB"> </span>usage<span style="color: #BBB"> </span>;;
+<span style="color: #BBB">    </span><span style="color: #4070A0; font-weight: bold">\?</span><span style="color: #666">)</span><span style="color: #BBB"> </span><span style="color: #007020">echo</span><span style="color: #BBB"> </span><span style="color: #4070A0">"unknown opt -</span><span style="color: #BB60D5">$OPTARG</span><span style="color: #4070A0">"</span><span style="color: #BBB"> </span>&gt;&amp;<span style="color: #40A070">2</span>;<span style="color: #BBB"> </span>usage<span style="color: #BBB"> </span>;;
+<span style="color: #BBB">  </span><span style="color: #007020; font-weight: bold">esac</span>
+<span style="color: #007020; font-weight: bold">done</span>
+<span style="color: #007020">shift</span><span style="color: #BBB"> </span><span style="color: #007020; font-weight: bold">$((</span><span style="color: #BB60D5">OPTIND</span><span style="color: #666">-</span><span style="color: #40A070">1</span><span style="color: #007020; font-weight: bold">))</span>
+<span style="color: #666">[[</span><span style="color: #BBB"> </span>-n<span style="color: #BBB"> </span><span style="color: #4070A0">"</span><span style="color: #BB60D5">$env</span><span style="color: #4070A0">"</span><span style="color: #BBB"> </span><span style="color: #666">]]</span><span style="color: #BBB"> </span><span style="color: #666">||</span><span style="color: #BBB"> </span>usage
+</code></pre></div>
+
+<h3 id="debugging">Debugging</h3>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code>bash<span style="color: #BBB"> </span>-x<span style="color: #BBB"> </span>script.sh<span style="color: #BBB">                 </span><span style="color: #60A0B0; font-style: italic"># trace every command</span>
+<span style="color: #007020">set</span><span style="color: #BBB"> </span>-x;<span style="color: #BBB"> </span>...<span style="color: #BBB"> </span>;<span style="color: #BBB"> </span><span style="color: #007020">set</span><span style="color: #BBB"> </span>+x<span style="color: #BBB">              </span><span style="color: #60A0B0; font-style: italic"># trace a block</span>
+<span style="color: #BB60D5">PS4</span><span style="color: #666">=</span><span style="color: #4070A0">'+ ${BASH_SOURCE##*/}:${LINENO}:${FUNCNAME[0]:-main}: '</span><span style="color: #BBB">   </span><span style="color: #60A0B0; font-style: italic"># richer trace prefix</span>
+shellcheck<span style="color: #BBB"> </span>script.sh<span style="color: #BBB">              </span><span style="color: #60A0B0; font-style: italic"># lint — install and use ALWAYS</span>
+</code></pre></div>
+
+<h3 id="must-know-idioms">Must-Know Idioms</h3>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code><span style="color: #60A0B0; font-style: italic"># Script's own directory (symlink-safe)</span>
+<span style="color: #BB60D5">SCRIPT_DIR</span><span style="color: #666">=</span><span style="color: #4070A0">"</span><span style="color: #007020; font-weight: bold">$(</span><span style="color: #007020">cd</span><span style="color: #BBB"> </span>--<span style="color: #BBB"> </span><span style="color: #4070A0">"</span><span style="color: #007020; font-weight: bold">$(</span>dirname<span style="color: #BBB"> </span>--<span style="color: #BBB"> </span><span style="color: #4070A0">"</span><span style="color: #70A0D0; font-style: italic">${</span><span style="color: #BB60D5">BASH_SOURCE</span>[0]<span style="color: #70A0D0; font-style: italic">}</span><span style="color: #4070A0">"</span><span style="color: #007020; font-weight: bold">)</span><span style="color: #4070A0">"</span><span style="color: #BBB"> </span>&amp;&gt;/dev/null<span style="color: #BBB"> </span><span style="color: #666">&amp;&amp;</span><span style="color: #BBB"> </span><span style="color: #007020">pwd</span><span style="color: #007020; font-weight: bold">)</span><span style="color: #4070A0">"</span>
+
+<span style="color: #60A0B0; font-style: italic"># Temp file/dir that always cleans up</span>
+<span style="color: #BB60D5">tmp</span><span style="color: #666">=</span><span style="color: #007020; font-weight: bold">$(</span>mktemp<span style="color: #BBB"> </span>-d<span style="color: #007020; font-weight: bold">)</span>;<span style="color: #BBB"> </span><span style="color: #007020">trap</span><span style="color: #BBB"> </span><span style="color: #4070A0">'rm -rf "$tmp"'</span><span style="color: #BBB"> </span>EXIT
+
+<span style="color: #60A0B0; font-style: italic"># Single-instance lock (prevent overlapping cron runs)</span>
+<span style="color: #007020">exec</span><span style="color: #BBB"> </span><span style="color: #40A070">9</span>&gt;/var/lock/backup.lock
+flock<span style="color: #BBB"> </span>-n<span style="color: #BBB"> </span><span style="color: #40A070">9</span><span style="color: #BBB"> </span><span style="color: #666">||</span><span style="color: #BBB"> </span><span style="color: #666">{</span><span style="color: #BBB"> </span><span style="color: #007020">echo</span><span style="color: #BBB"> </span><span style="color: #4070A0">"already running"</span>;<span style="color: #BBB"> </span><span style="color: #007020">exit</span><span style="color: #BBB"> </span><span style="color: #40A070">0</span>;<span style="color: #BBB"> </span><span style="color: #666">}</span>
+
+<span style="color: #60A0B0; font-style: italic"># Retry with backoff</span>
+retry<span style="color: #666">()</span><span style="color: #BBB"> </span><span style="color: #666">{</span>
+<span style="color: #BBB">  </span><span style="color: #007020">local</span><span style="color: #BBB"> </span><span style="color: #BB60D5">n</span><span style="color: #666">=</span><span style="color: #40A070">0</span><span style="color: #BBB"> </span><span style="color: #BB60D5">max</span><span style="color: #666">=</span><span style="color: #70A0D0; font-style: italic">${</span><span style="color: #BB60D5">RETRIES</span><span style="color: #007020; font-weight: bold">:-</span><span style="color: #BB60D5">5</span><span style="color: #70A0D0; font-style: italic">}</span><span style="color: #BBB"> </span><span style="color: #BB60D5">delay</span><span style="color: #666">=</span><span style="color: #70A0D0; font-style: italic">${</span><span style="color: #BB60D5">DELAY</span><span style="color: #007020; font-weight: bold">:-</span><span style="color: #BB60D5">2</span><span style="color: #70A0D0; font-style: italic">}</span>
+<span style="color: #BBB">  </span><span style="color: #007020; font-weight: bold">until</span><span style="color: #BBB"> </span><span style="color: #4070A0">"</span><span style="color: #BB60D5">$@</span><span style="color: #4070A0">"</span>;<span style="color: #BBB"> </span><span style="color: #007020; font-weight: bold">do</span>
+<span style="color: #BBB">    </span><span style="color: #666">((</span><span style="color: #BBB"> </span>++n<span style="color: #BBB"> </span>&gt;<span style="color: #666">=</span><span style="color: #BBB"> </span>max<span style="color: #BBB"> </span><span style="color: #666">))</span><span style="color: #BBB"> </span><span style="color: #666">&amp;&amp;</span><span style="color: #BBB"> </span><span style="color: #007020; font-weight: bold">return</span><span style="color: #BBB"> </span><span style="color: #40A070">1</span>
+<span style="color: #BBB">    </span>sleep<span style="color: #BBB"> </span><span style="color: #007020; font-weight: bold">$((</span><span style="color: #BBB"> </span><span style="color: #BB60D5">delay</span><span style="color: #BBB"> </span><span style="color: #666">*</span><span style="color: #BBB"> </span><span style="color: #BB60D5">n</span><span style="color: #BBB"> </span><span style="color: #007020; font-weight: bold">))</span>
+<span style="color: #BBB">  </span><span style="color: #007020; font-weight: bold">done</span>
+<span style="color: #666">}</span>
+
+<span style="color: #60A0B0; font-style: italic"># Fail fast on missing deps</span>
+need<span style="color: #666">()</span><span style="color: #BBB"> </span><span style="color: #666">{</span><span style="color: #BBB"> </span><span style="color: #007020">command</span><span style="color: #BBB"> </span>-v<span style="color: #BBB"> </span><span style="color: #4070A0">"</span><span style="color: #BB60D5">$1</span><span style="color: #4070A0">"</span><span style="color: #BBB"> </span>&gt;/dev/null<span style="color: #BBB"> </span><span style="color: #666">||</span><span style="color: #BBB"> </span><span style="color: #666">{</span><span style="color: #BBB"> </span><span style="color: #007020">echo</span><span style="color: #BBB"> </span><span style="color: #4070A0">"missing: </span><span style="color: #BB60D5">$1</span><span style="color: #4070A0">"</span><span style="color: #BBB"> </span>&gt;&amp;<span style="color: #40A070">2</span>;<span style="color: #BBB"> </span><span style="color: #007020">exit</span><span style="color: #BBB"> </span><span style="color: #40A070">127</span>;<span style="color: #BBB"> </span><span style="color: #666">}</span>;<span style="color: #BBB"> </span><span style="color: #666">}</span>
+need<span style="color: #BBB"> </span>jq;<span style="color: #BBB"> </span>need<span style="color: #BBB"> </span>curl;<span style="color: #BBB"> </span>need<span style="color: #BBB"> </span>aws
+</code></pre></div>
+
+<hr>
+<h2 id="2-real-world-code-snippets">2. Real-World Code Snippets</h2>
+<h3 id="21-universal-production-script-template">2.1  Universal production script template</h3>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code><span style="color: #60A0B0; font-style: italic">#!/usr/bin/env bash</span>
+<span style="color: #60A0B0; font-style: italic"># deploy.sh — reusable template with strict mode, structured logging, traps, lock.</span>
+<span style="color: #007020">set</span><span style="color: #BBB"> </span>-Eeuo<span style="color: #BBB"> </span>pipefail
+<span style="color: #BB60D5">IFS</span><span style="color: #666">=</span><span style="color: #4070A0">$'\n\t'</span>
+<span style="color: #007020">umask</span><span style="color: #BBB"> </span><span style="color: #40A070">027</span>
+
+<span style="color: #BB60D5">SCRIPT_NAME</span><span style="color: #666">=</span><span style="color: #70A0D0; font-style: italic">${</span><span style="color: #BB60D5">0</span>##*/<span style="color: #70A0D0; font-style: italic">}</span>
+<span style="color: #BB60D5">SCRIPT_DIR</span><span style="color: #666">=</span><span style="color: #4070A0">"</span><span style="color: #007020; font-weight: bold">$(</span><span style="color: #007020">cd</span><span style="color: #BBB"> </span>--<span style="color: #BBB"> </span><span style="color: #4070A0">"</span><span style="color: #007020; font-weight: bold">$(</span>dirname<span style="color: #BBB"> </span>--<span style="color: #BBB"> </span><span style="color: #4070A0">"</span><span style="color: #70A0D0; font-style: italic">${</span><span style="color: #BB60D5">BASH_SOURCE</span>[0]<span style="color: #70A0D0; font-style: italic">}</span><span style="color: #4070A0">"</span><span style="color: #007020; font-weight: bold">)</span><span style="color: #4070A0">"</span><span style="color: #BBB"> </span>&amp;&gt;/dev/null<span style="color: #BBB"> </span><span style="color: #666">&amp;&amp;</span><span style="color: #BBB"> </span><span style="color: #007020">pwd</span><span style="color: #007020; font-weight: bold">)</span><span style="color: #4070A0">"</span>
+<span style="color: #BB60D5">LOG_FILE</span><span style="color: #666">=</span><span style="color: #70A0D0; font-style: italic">${</span><span style="color: #BB60D5">LOG_FILE</span><span style="color: #007020; font-weight: bold">:-</span>/var/log/<span style="color: #70A0D0; font-style: italic">${</span><span style="color: #BB60D5">SCRIPT_NAME</span>%.sh<span style="color: #70A0D0; font-style: italic">}</span>.log<span style="color: #70A0D0; font-style: italic">}</span>
+<span style="color: #BB60D5">LOCK_FILE</span><span style="color: #666">=</span><span style="color: #70A0D0; font-style: italic">${</span><span style="color: #BB60D5">LOCK_FILE</span><span style="color: #007020; font-weight: bold">:-</span>/var/lock/<span style="color: #70A0D0; font-style: italic">${</span><span style="color: #BB60D5">SCRIPT_NAME</span>%.sh<span style="color: #70A0D0; font-style: italic">}</span>.lock<span style="color: #70A0D0; font-style: italic">}</span>
+
+<span style="color: #60A0B0; font-style: italic"># ---------- structured logging ----------</span>
+log<span style="color: #666">()</span><span style="color: #BBB">  </span><span style="color: #666">{</span><span style="color: #BBB"> </span><span style="color: #007020">printf</span><span style="color: #BBB"> </span><span style="color: #4070A0">'%s [%s] [%s] %s\n'</span><span style="color: #BBB"> </span><span style="color: #4070A0">"</span><span style="color: #007020; font-weight: bold">$(</span>date<span style="color: #BBB"> </span>-u<span style="color: #BBB"> </span>+<span style="color: #4070A0">'%Y-%m-%dT%H:%M:%SZ'</span><span style="color: #007020; font-weight: bold">)</span><span style="color: #4070A0">"</span><span style="color: #BBB"> </span><span style="color: #4070A0">"</span><span style="color: #BB60D5">$$</span><span style="color: #4070A0">"</span><span style="color: #BBB"> </span><span style="color: #4070A0">"</span><span style="color: #BB60D5">$1</span><span style="color: #4070A0">"</span><span style="color: #BBB"> </span><span style="color: #4070A0">"</span><span style="color: #70A0D0; font-style: italic">${</span>*:<span style="color: #BB60D5">2</span><span style="color: #70A0D0; font-style: italic">}</span><span style="color: #4070A0">"</span><span style="color: #BBB"> </span>|<span style="color: #BBB"> </span>tee<span style="color: #BBB"> </span>-a<span style="color: #BBB"> </span><span style="color: #4070A0">"</span><span style="color: #BB60D5">$LOG_FILE</span><span style="color: #4070A0">"</span><span style="color: #BBB"> </span>&gt;&amp;<span style="color: #40A070">2</span>;<span style="color: #BBB"> </span><span style="color: #666">}</span>
+info<span style="color: #666">()</span><span style="color: #BBB"> </span><span style="color: #666">{</span><span style="color: #BBB"> </span>log<span style="color: #BBB"> </span>INFO<span style="color: #BBB">  </span><span style="color: #4070A0">"</span><span style="color: #BB60D5">$@</span><span style="color: #4070A0">"</span>;<span style="color: #BBB"> </span><span style="color: #666">}</span>
+warn<span style="color: #666">()</span><span style="color: #BBB"> </span><span style="color: #666">{</span><span style="color: #BBB"> </span>log<span style="color: #BBB"> </span>WARN<span style="color: #BBB">  </span><span style="color: #4070A0">"</span><span style="color: #BB60D5">$@</span><span style="color: #4070A0">"</span>;<span style="color: #BBB"> </span><span style="color: #666">}</span>
+err<span style="color: #666">()</span><span style="color: #BBB">  </span><span style="color: #666">{</span><span style="color: #BBB"> </span>log<span style="color: #BBB"> </span>ERROR<span style="color: #BBB"> </span><span style="color: #4070A0">"</span><span style="color: #BB60D5">$@</span><span style="color: #4070A0">"</span>;<span style="color: #BBB"> </span><span style="color: #666">}</span>
+
+<span style="color: #60A0B0; font-style: italic"># ---------- trap handlers ----------</span>
+on_err<span style="color: #666">()</span><span style="color: #BBB"> </span><span style="color: #666">{</span>
+<span style="color: #BBB">  </span><span style="color: #007020">local</span><span style="color: #BBB"> </span><span style="color: #BB60D5">line</span><span style="color: #666">=</span><span style="color: #BB60D5">$1</span><span style="color: #BBB"> </span><span style="color: #BB60D5">cmd</span><span style="color: #666">=</span><span style="color: #BB60D5">$2</span><span style="color: #BBB"> </span><span style="color: #BB60D5">rc</span><span style="color: #666">=</span><span style="color: #BB60D5">$3</span>
+<span style="color: #BBB">  </span>err<span style="color: #BBB"> </span><span style="color: #4070A0">"line=</span><span style="color: #BB60D5">$line</span><span style="color: #4070A0"> rc=</span><span style="color: #BB60D5">$rc</span><span style="color: #4070A0"> cmd=[</span><span style="color: #BB60D5">$cmd</span><span style="color: #4070A0">]"</span>
+<span style="color: #666">}</span>
+on_exit<span style="color: #666">()</span><span style="color: #BBB"> </span><span style="color: #666">{</span>
+<span style="color: #BBB">  </span><span style="color: #007020">local</span><span style="color: #BBB"> </span><span style="color: #BB60D5">rc</span><span style="color: #666">=</span><span style="color: #BB60D5">$?</span>
+<span style="color: #BBB">  </span>info<span style="color: #BBB"> </span><span style="color: #4070A0">"exit rc=</span><span style="color: #BB60D5">$rc</span><span style="color: #4070A0"> duration=</span><span style="color: #70A0D0; font-style: italic">${</span><span style="color: #BB60D5">SECONDS</span><span style="color: #70A0D0; font-style: italic">}</span><span style="color: #4070A0">s"</span>
+<span style="color: #BBB">  </span><span style="color: #666">[[</span><span style="color: #BBB"> </span>-n<span style="color: #BBB"> </span><span style="color: #4070A0">"</span><span style="color: #70A0D0; font-style: italic">${</span><span style="color: #BB60D5">TMP_DIR</span><span style="color: #007020; font-weight: bold">:-</span><span style="color: #70A0D0; font-style: italic">}</span><span style="color: #4070A0">"</span><span style="color: #BBB"> </span><span style="color: #666">&amp;&amp;</span><span style="color: #BBB"> </span>-d<span style="color: #BBB"> </span><span style="color: #4070A0">"</span><span style="color: #BB60D5">$TMP_DIR</span><span style="color: #4070A0">"</span><span style="color: #BBB"> </span><span style="color: #666">]]</span><span style="color: #BBB"> </span><span style="color: #666">&amp;&amp;</span><span style="color: #BBB"> </span>rm<span style="color: #BBB"> </span>-rf<span style="color: #BBB"> </span>--<span style="color: #BBB"> </span><span style="color: #4070A0">"</span><span style="color: #BB60D5">$TMP_DIR</span><span style="color: #4070A0">"</span>
+<span style="color: #666">}</span>
+<span style="color: #007020">trap</span><span style="color: #BBB"> </span><span style="color: #4070A0">'on_err "$LINENO" "$BASH_COMMAND" "$?"'</span><span style="color: #BBB"> </span>ERR
+<span style="color: #007020">trap</span><span style="color: #BBB"> </span>on_exit<span style="color: #BBB"> </span>EXIT<span style="color: #BBB"> </span>INT<span style="color: #BBB"> </span>TERM
+
+<span style="color: #60A0B0; font-style: italic"># ---------- single-instance lock (no overlap even if cron re-fires) ----------</span>
+<span style="color: #007020">exec</span><span style="color: #BBB"> </span><span style="color: #40A070">9</span>&gt;<span style="color: #4070A0">"</span><span style="color: #BB60D5">$LOCK_FILE</span><span style="color: #4070A0">"</span>
+flock<span style="color: #BBB"> </span>-n<span style="color: #BBB"> </span><span style="color: #40A070">9</span><span style="color: #BBB"> </span><span style="color: #666">||</span><span style="color: #BBB"> </span><span style="color: #666">{</span><span style="color: #BBB"> </span>warn<span style="color: #BBB"> </span><span style="color: #4070A0">"already running; exiting"</span>;<span style="color: #BBB"> </span><span style="color: #007020">exit</span><span style="color: #BBB"> </span><span style="color: #40A070">0</span>;<span style="color: #BBB"> </span><span style="color: #666">}</span>
+
+<span style="color: #60A0B0; font-style: italic"># ---------- guards ----------</span>
+need<span style="color: #666">()</span><span style="color: #BBB"> </span><span style="color: #666">{</span><span style="color: #BBB"> </span><span style="color: #007020">command</span><span style="color: #BBB"> </span>-v<span style="color: #BBB"> </span><span style="color: #4070A0">"</span><span style="color: #BB60D5">$1</span><span style="color: #4070A0">"</span><span style="color: #BBB"> </span>&gt;/dev/null<span style="color: #BBB"> </span><span style="color: #666">||</span><span style="color: #BBB"> </span><span style="color: #666">{</span><span style="color: #BBB"> </span>err<span style="color: #BBB"> </span><span style="color: #4070A0">"missing: </span><span style="color: #BB60D5">$1</span><span style="color: #4070A0">"</span>;<span style="color: #BBB"> </span><span style="color: #007020">exit</span><span style="color: #BBB"> </span><span style="color: #40A070">127</span>;<span style="color: #BBB"> </span><span style="color: #666">}</span>;<span style="color: #BBB"> </span><span style="color: #666">}</span>
+need<span style="color: #BBB"> </span>curl;<span style="color: #BBB"> </span>need<span style="color: #BBB"> </span>jq
+
+<span style="color: #BB60D5">TMP_DIR</span><span style="color: #666">=</span><span style="color: #007020; font-weight: bold">$(</span>mktemp<span style="color: #BBB"> </span>-d<span style="color: #007020; font-weight: bold">)</span>
+info<span style="color: #BBB"> </span><span style="color: #4070A0">"start pid=</span><span style="color: #BB60D5">$$</span><span style="color: #4070A0"> tmp=</span><span style="color: #BB60D5">$TMP_DIR</span><span style="color: #4070A0">"</span>
+
+<span style="color: #60A0B0; font-style: italic"># ------------ actual work below ------------</span>
+info<span style="color: #BBB"> </span><span style="color: #4070A0">"doing the thing"</span>
+<span style="color: #60A0B0; font-style: italic"># ...</span>
+info<span style="color: #BBB"> </span><span style="color: #4070A0">"done"</span>
+</code></pre></div>
+
+<h3 id="22-log-rotation-compression-retention">2.2  Log rotation + compression + retention</h3>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code><span style="color: #60A0B0; font-style: italic">#!/usr/bin/env bash</span>
+<span style="color: #60A0B0; font-style: italic"># rotate-logs.sh — rotate app logs older than N days, compress, retain M days.</span>
+<span style="color: #007020">set</span><span style="color: #BBB"> </span>-Eeuo<span style="color: #BBB"> </span>pipefail
+<span style="color: #BB60D5">LOG_DIR</span><span style="color: #666">=</span><span style="color: #70A0D0; font-style: italic">${</span><span style="color: #BB60D5">1</span><span style="color: #007020; font-weight: bold">:-</span>/var/log/app<span style="color: #70A0D0; font-style: italic">}</span>
+<span style="color: #BB60D5">KEEP_DAYS</span><span style="color: #666">=</span><span style="color: #70A0D0; font-style: italic">${</span><span style="color: #BB60D5">2</span><span style="color: #007020; font-weight: bold">:-</span><span style="color: #BB60D5">30</span><span style="color: #70A0D0; font-style: italic">}</span>
+<span style="color: #BB60D5">APP_PID_FILE</span><span style="color: #666">=</span><span style="color: #70A0D0; font-style: italic">${</span><span style="color: #BB60D5">3</span><span style="color: #007020; font-weight: bold">:-</span>/run/app.pid<span style="color: #70A0D0; font-style: italic">}</span>
+
+<span style="color: #BB60D5">ts</span><span style="color: #666">=</span><span style="color: #007020; font-weight: bold">$(</span>date<span style="color: #BBB"> </span>-u<span style="color: #BBB"> </span>+<span style="color: #4070A0">'%Y%m%dT%H%M%SZ'</span><span style="color: #007020; font-weight: bold">)</span>
+<span style="color: #007020">cd</span><span style="color: #BBB"> </span><span style="color: #4070A0">"</span><span style="color: #BB60D5">$LOG_DIR</span><span style="color: #4070A0">"</span>
+
+<span style="color: #007020">shopt</span><span style="color: #BBB"> </span>-s<span style="color: #BBB"> </span>nullglob
+<span style="color: #007020; font-weight: bold">for</span><span style="color: #BBB"> </span>f<span style="color: #BBB"> </span><span style="color: #007020; font-weight: bold">in</span><span style="color: #BBB"> </span>*.log;<span style="color: #BBB"> </span><span style="color: #007020; font-weight: bold">do</span>
+<span style="color: #BBB">  </span><span style="color: #666">[[</span><span style="color: #BBB"> </span>-s<span style="color: #BBB"> </span><span style="color: #4070A0">"</span><span style="color: #BB60D5">$f</span><span style="color: #4070A0">"</span><span style="color: #BBB"> </span><span style="color: #666">]]</span><span style="color: #BBB"> </span><span style="color: #666">||</span><span style="color: #BBB"> </span><span style="color: #007020; font-weight: bold">continue</span><span style="color: #BBB">                        </span><span style="color: #60A0B0; font-style: italic"># skip empty</span>
+<span style="color: #BBB">  </span>mv<span style="color: #BBB"> </span>--<span style="color: #BBB"> </span><span style="color: #4070A0">"</span><span style="color: #BB60D5">$f</span><span style="color: #4070A0">"</span><span style="color: #BBB"> </span><span style="color: #4070A0">"</span><span style="color: #70A0D0; font-style: italic">${</span><span style="color: #BB60D5">f</span>%.log<span style="color: #70A0D0; font-style: italic">}</span><span style="color: #4070A0">-</span><span style="color: #BB60D5">$ts</span><span style="color: #4070A0">.log"</span><span style="color: #BBB">                   </span><span style="color: #60A0B0; font-style: italic"># atomic rename (inode preserved)</span>
+<span style="color: #007020; font-weight: bold">done</span>
+
+<span style="color: #60A0B0; font-style: italic"># tell the app to reopen its log fds (nginx, haproxy, rsyslog all honor SIGHUP/SIGUSR1)</span>
+<span style="color: #007020; font-weight: bold">if</span><span style="color: #BBB"> </span><span style="color: #666">[[</span><span style="color: #BBB"> </span>-s<span style="color: #BBB"> </span><span style="color: #4070A0">"</span><span style="color: #BB60D5">$APP_PID_FILE</span><span style="color: #4070A0">"</span><span style="color: #BBB"> </span><span style="color: #666">]]</span>;<span style="color: #BBB"> </span><span style="color: #007020; font-weight: bold">then</span>
+<span style="color: #BBB">  </span><span style="color: #007020">kill</span><span style="color: #BBB"> </span>-HUP<span style="color: #BBB"> </span><span style="color: #4070A0">"</span><span style="color: #007020; font-weight: bold">$(</span>cat<span style="color: #BBB"> </span><span style="color: #4070A0">"</span><span style="color: #BB60D5">$APP_PID_FILE</span><span style="color: #4070A0">"</span><span style="color: #007020; font-weight: bold">)</span><span style="color: #4070A0">"</span><span style="color: #BBB"> </span><span style="color: #666">||</span><span style="color: #BBB"> </span><span style="color: #007020">true</span><span style="color: #BBB">       </span><span style="color: #60A0B0; font-style: italic"># never crash the rotator if app is down</span>
+<span style="color: #007020; font-weight: bold">fi</span>
+
+<span style="color: #60A0B0; font-style: italic"># compress rotated files (-f forces, -k would keep original; here original is already renamed)</span>
+find<span style="color: #BBB"> </span>.<span style="color: #BBB"> </span>-maxdepth<span style="color: #BBB"> </span><span style="color: #40A070">1</span><span style="color: #BBB"> </span>-type<span style="color: #BBB"> </span>f<span style="color: #BBB"> </span>-name<span style="color: #BBB"> </span><span style="color: #4070A0">'*-*.log'</span><span style="color: #BBB"> </span>-mmin<span style="color: #BBB"> </span>+1<span style="color: #BBB"> </span>-print0<span style="color: #BBB"> </span>|<span style="color: #BBB"> </span>xargs<span style="color: #BBB"> </span>-0r<span style="color: #BBB"> </span>gzip<span style="color: #BBB"> </span>-f
+
+<span style="color: #60A0B0; font-style: italic"># retention — delete gz older than KEEP_DAYS</span>
+find<span style="color: #BBB"> </span>.<span style="color: #BBB"> </span>-maxdepth<span style="color: #BBB"> </span><span style="color: #40A070">1</span><span style="color: #BBB"> </span>-type<span style="color: #BBB"> </span>f<span style="color: #BBB"> </span>-name<span style="color: #BBB"> </span><span style="color: #4070A0">'*.log.gz'</span><span style="color: #BBB"> </span>-mtime<span style="color: #BBB"> </span>+<span style="color: #4070A0">"</span><span style="color: #BB60D5">$KEEP_DAYS</span><span style="color: #4070A0">"</span><span style="color: #BBB"> </span>-print<span style="color: #BBB"> </span>-delete
+</code></pre></div>
+
+<p>Why these choices:
+- <code>mv</code> before <code>kill -HUP</code> so the app writes to the fresh <code>.log</code> after reopening.
+- <code>nullglob</code> prevents the loop running literally with <code>*.log</code> when none exist.
+- <code>find -print0 | xargs -0</code> is <strong>space-safe</strong> for filenames.
+- <code>mtime</code> on the <code>.gz</code> means rotation time, not original write time — predictable retention.</p>
+<h3 id="23-health-check-with-timeouts-retries-and-exit-codes-a-monitor-can-consume">2.3  Health check with timeouts, retries and exit codes a monitor can consume</h3>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code><span style="color: #60A0B0; font-style: italic">#!/usr/bin/env bash</span>
+<span style="color: #60A0B0; font-style: italic"># healthz.sh — probe an HTTP endpoint and a TCP port; exit 0 healthy, 1 degraded, 2 critical.</span>
+<span style="color: #007020">set</span><span style="color: #BBB"> </span>-Eeuo<span style="color: #BBB"> </span>pipefail
+<span style="color: #BB60D5">URL</span><span style="color: #666">=</span><span style="color: #70A0D0; font-style: italic">${</span><span style="color: #BB60D5">URL</span><span style="color: #007020; font-weight: bold">:-</span><span style="color: #BB60D5">http</span>://127.0.0.1:<span style="color: #BB60D5">8080</span>/readyz<span style="color: #70A0D0; font-style: italic">}</span>
+<span style="color: #BB60D5">HOST</span><span style="color: #666">=</span><span style="color: #70A0D0; font-style: italic">${</span><span style="color: #BB60D5">HOST</span><span style="color: #007020; font-weight: bold">:-</span><span style="color: #BB60D5">127</span>.0.0.1<span style="color: #70A0D0; font-style: italic">}</span>
+<span style="color: #BB60D5">PORT</span><span style="color: #666">=</span><span style="color: #70A0D0; font-style: italic">${</span><span style="color: #BB60D5">PORT</span><span style="color: #007020; font-weight: bold">:-</span><span style="color: #BB60D5">8080</span><span style="color: #70A0D0; font-style: italic">}</span>
+<span style="color: #BB60D5">TIMEOUT</span><span style="color: #666">=</span><span style="color: #70A0D0; font-style: italic">${</span><span style="color: #BB60D5">TIMEOUT</span><span style="color: #007020; font-weight: bold">:-</span><span style="color: #BB60D5">3</span><span style="color: #70A0D0; font-style: italic">}</span>
+<span style="color: #BB60D5">RETRIES</span><span style="color: #666">=</span><span style="color: #70A0D0; font-style: italic">${</span><span style="color: #BB60D5">RETRIES</span><span style="color: #007020; font-weight: bold">:-</span><span style="color: #BB60D5">3</span><span style="color: #70A0D0; font-style: italic">}</span>
+<span style="color: #BB60D5">DELAY</span><span style="color: #666">=</span><span style="color: #70A0D0; font-style: italic">${</span><span style="color: #BB60D5">DELAY</span><span style="color: #007020; font-weight: bold">:-</span><span style="color: #BB60D5">2</span><span style="color: #70A0D0; font-style: italic">}</span>
+
+probe_http<span style="color: #666">()</span><span style="color: #BBB"> </span><span style="color: #666">{</span>
+<span style="color: #BBB">  </span><span style="color: #007020">local</span><span style="color: #BBB"> </span>code
+<span style="color: #BBB">  </span><span style="color: #BB60D5">code</span><span style="color: #666">=</span><span style="color: #007020; font-weight: bold">$(</span>curl<span style="color: #BBB"> </span>-sS<span style="color: #BBB"> </span>-o<span style="color: #BBB"> </span>/dev/null<span style="color: #BBB"> </span>-m<span style="color: #BBB"> </span><span style="color: #4070A0">"</span><span style="color: #BB60D5">$TIMEOUT</span><span style="color: #4070A0">"</span><span style="color: #BBB"> </span>-w<span style="color: #BBB"> </span><span style="color: #4070A0">'%{http_code}'</span><span style="color: #BBB"> </span><span style="color: #4070A0">"</span><span style="color: #BB60D5">$URL</span><span style="color: #4070A0">"</span><span style="color: #BBB"> </span><span style="color: #666">||</span><span style="color: #BBB"> </span><span style="color: #007020">echo</span><span style="color: #BBB"> </span><span style="color: #40A070">000</span><span style="color: #007020; font-weight: bold">)</span>
+<span style="color: #BBB">  </span><span style="color: #666">[[</span><span style="color: #BBB"> </span><span style="color: #4070A0">"</span><span style="color: #BB60D5">$code</span><span style="color: #4070A0">"</span><span style="color: #BBB"> </span><span style="color: #666">==</span><span style="color: #BBB"> </span><span style="color: #4070A0">"200"</span><span style="color: #BBB"> </span><span style="color: #666">]]</span>
+<span style="color: #666">}</span>
+
+probe_tcp<span style="color: #666">()</span><span style="color: #BBB"> </span><span style="color: #666">{</span>
+<span style="color: #BBB">  </span><span style="color: #60A0B0; font-style: italic"># /dev/tcp is a bash built-in; no 'nc' dependency</span>
+<span style="color: #BBB">  </span>timeout<span style="color: #BBB"> </span><span style="color: #4070A0">"</span><span style="color: #BB60D5">$TIMEOUT</span><span style="color: #4070A0">"</span><span style="color: #BBB"> </span>bash<span style="color: #BBB"> </span>-c<span style="color: #BBB"> </span><span style="color: #4070A0">"&gt;/dev/tcp/</span><span style="color: #BB60D5">$HOST</span><span style="color: #4070A0">/</span><span style="color: #BB60D5">$PORT</span><span style="color: #4070A0">"</span><span style="color: #BBB"> </span><span style="color: #40A070">2</span>&gt;/dev/null
+<span style="color: #666">}</span>
+
+check<span style="color: #666">()</span><span style="color: #BBB"> </span><span style="color: #666">{</span>
+<span style="color: #BBB">  </span><span style="color: #007020">local</span><span style="color: #BBB"> </span><span style="color: #BB60D5">fn</span><span style="color: #666">=</span><span style="color: #BB60D5">$1</span><span style="color: #BBB"> </span><span style="color: #BB60D5">n</span><span style="color: #666">=</span><span style="color: #40A070">0</span>
+<span style="color: #BBB">  </span><span style="color: #007020; font-weight: bold">until</span><span style="color: #BBB"> </span><span style="color: #4070A0">"</span><span style="color: #BB60D5">$fn</span><span style="color: #4070A0">"</span>;<span style="color: #BBB"> </span><span style="color: #007020; font-weight: bold">do</span>
+<span style="color: #BBB">    </span><span style="color: #666">((</span><span style="color: #BBB"> </span>++n<span style="color: #BBB"> </span>&gt;<span style="color: #666">=</span><span style="color: #BBB"> </span>RETRIES<span style="color: #BBB"> </span><span style="color: #666">))</span><span style="color: #BBB"> </span><span style="color: #666">&amp;&amp;</span><span style="color: #BBB"> </span><span style="color: #007020; font-weight: bold">return</span><span style="color: #BBB"> </span><span style="color: #40A070">1</span>
+<span style="color: #BBB">    </span>sleep<span style="color: #BBB"> </span><span style="color: #4070A0">"</span><span style="color: #BB60D5">$DELAY</span><span style="color: #4070A0">"</span>
+<span style="color: #BBB">  </span><span style="color: #007020; font-weight: bold">done</span>
+<span style="color: #666">}</span>
+
+<span style="color: #BB60D5">http_ok</span><span style="color: #666">=</span><span style="color: #40A070">0</span><span style="color: #BBB"> </span><span style="color: #BB60D5">tcp_ok</span><span style="color: #666">=</span><span style="color: #40A070">0</span>
+check<span style="color: #BBB"> </span>probe_http<span style="color: #BBB"> </span><span style="color: #666">&amp;&amp;</span><span style="color: #BBB"> </span><span style="color: #BB60D5">http_ok</span><span style="color: #666">=</span><span style="color: #40A070">1</span><span style="color: #BBB"> </span><span style="color: #666">||</span><span style="color: #BBB"> </span><span style="color: #007020">true</span>
+check<span style="color: #BBB"> </span>probe_tcp<span style="color: #BBB">  </span><span style="color: #666">&amp;&amp;</span><span style="color: #BBB"> </span><span style="color: #BB60D5">tcp_ok</span><span style="color: #666">=</span><span style="color: #40A070">1</span><span style="color: #BBB">  </span><span style="color: #666">||</span><span style="color: #BBB"> </span><span style="color: #007020">true</span>
+
+<span style="color: #007020; font-weight: bold">if</span><span style="color: #BBB">   </span><span style="color: #666">((</span><span style="color: #BBB"> </span>http_ok<span style="color: #BBB"> </span><span style="color: #666">&amp;&amp;</span><span style="color: #BBB"> </span>tcp_ok<span style="color: #BBB"> </span><span style="color: #666">))</span>;<span style="color: #BBB"> </span><span style="color: #007020; font-weight: bold">then</span><span style="color: #BBB"> </span><span style="color: #007020">echo</span><span style="color: #BBB"> </span><span style="color: #4070A0">"OK"</span>;<span style="color: #BBB">        </span><span style="color: #007020">exit</span><span style="color: #BBB"> </span><span style="color: #40A070">0</span>
+<span style="color: #007020; font-weight: bold">elif</span><span style="color: #BBB"> </span><span style="color: #666">((</span><span style="color: #BBB"> </span>tcp_ok<span style="color: #BBB"> </span><span style="color: #666">))</span>;<span style="color: #BBB">            </span><span style="color: #007020; font-weight: bold">then</span><span style="color: #BBB"> </span><span style="color: #007020">echo</span><span style="color: #BBB"> </span><span style="color: #4070A0">"DEGRADED"</span>;<span style="color: #BBB">  </span><span style="color: #007020">exit</span><span style="color: #BBB"> </span><span style="color: #40A070">1</span>
+<span style="color: #007020; font-weight: bold">else</span><span style="color: #BBB">                                </span><span style="color: #007020">echo</span><span style="color: #BBB"> </span><span style="color: #4070A0">"CRITICAL"</span>;<span style="color: #BBB"> </span><span style="color: #007020">exit</span><span style="color: #BBB"> </span><span style="color: #40A070">2</span>
+<span style="color: #007020; font-weight: bold">fi</span>
+</code></pre></div>
+
+<h3 id="24-backup-to-s3-with-checksums-retention-and-dry-run">2.4  Backup to S3 with checksums, retention and dry-run</h3>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code><span style="color: #60A0B0; font-style: italic">#!/usr/bin/env bash</span>
+<span style="color: #60A0B0; font-style: italic"># backup-to-s3.sh — tar a directory, checksum, upload to S3 with SSE, prune old objects.</span>
+<span style="color: #007020">set</span><span style="color: #BBB"> </span>-Eeuo<span style="color: #BBB"> </span>pipefail
+<span style="color: #BB60D5">SRC</span><span style="color: #666">=</span><span style="color: #70A0D0; font-style: italic">${</span><span style="color: #BB60D5">1</span>:?src dir required<span style="color: #70A0D0; font-style: italic">}</span>
+<span style="color: #BB60D5">BUCKET</span><span style="color: #666">=</span><span style="color: #70A0D0; font-style: italic">${</span><span style="color: #BB60D5">BUCKET</span>:?S3 bucket required<span style="color: #70A0D0; font-style: italic">}</span>
+<span style="color: #BB60D5">PREFIX</span><span style="color: #666">=</span><span style="color: #70A0D0; font-style: italic">${</span><span style="color: #BB60D5">PREFIX</span><span style="color: #007020; font-weight: bold">:-$(</span>hostname<span style="color: #BBB"> </span>-s<span style="color: #007020; font-weight: bold">)</span><span style="color: #70A0D0; font-style: italic">}</span>
+<span style="color: #BB60D5">RETAIN_DAYS</span><span style="color: #666">=</span><span style="color: #70A0D0; font-style: italic">${</span><span style="color: #BB60D5">RETAIN_DAYS</span><span style="color: #007020; font-weight: bold">:-</span><span style="color: #BB60D5">14</span><span style="color: #70A0D0; font-style: italic">}</span>
+<span style="color: #BB60D5">DRY</span><span style="color: #666">=</span><span style="color: #70A0D0; font-style: italic">${</span><span style="color: #BB60D5">DRY_RUN</span><span style="color: #007020; font-weight: bold">:-</span><span style="color: #BB60D5">0</span><span style="color: #70A0D0; font-style: italic">}</span>
+
+<span style="color: #BB60D5">ts</span><span style="color: #666">=</span><span style="color: #007020; font-weight: bold">$(</span>date<span style="color: #BBB"> </span>-u<span style="color: #BBB"> </span>+<span style="color: #4070A0">'%Y-%m-%dT%H-%M-%SZ'</span><span style="color: #007020; font-weight: bold">)</span>
+<span style="color: #BB60D5">tmp</span><span style="color: #666">=</span><span style="color: #007020; font-weight: bold">$(</span>mktemp<span style="color: #BBB"> </span>-d<span style="color: #007020; font-weight: bold">)</span>;<span style="color: #BBB"> </span><span style="color: #007020">trap</span><span style="color: #BBB"> </span><span style="color: #4070A0">'rm -rf "$tmp"'</span><span style="color: #BBB"> </span>EXIT
+
+<span style="color: #BB60D5">archive</span><span style="color: #666">=</span><span style="color: #4070A0">"</span><span style="color: #BB60D5">$tmp</span><span style="color: #4070A0">/</span><span style="color: #70A0D0; font-style: italic">${</span><span style="color: #BB60D5">PREFIX</span><span style="color: #70A0D0; font-style: italic">}</span><span style="color: #4070A0">-</span><span style="color: #70A0D0; font-style: italic">${</span><span style="color: #BB60D5">ts</span><span style="color: #70A0D0; font-style: italic">}</span><span style="color: #4070A0">.tar.gz"</span>
+tar<span style="color: #BBB"> </span>--warning<span style="color: #666">=</span>no-file-changed<span style="color: #BBB"> </span>-czf<span style="color: #BBB"> </span><span style="color: #4070A0">"</span><span style="color: #BB60D5">$archive</span><span style="color: #4070A0">"</span><span style="color: #BBB"> </span>-C<span style="color: #BBB"> </span><span style="color: #4070A0">"</span><span style="color: #007020; font-weight: bold">$(</span>dirname<span style="color: #BBB"> </span><span style="color: #4070A0">"</span><span style="color: #BB60D5">$SRC</span><span style="color: #4070A0">"</span><span style="color: #007020; font-weight: bold">)</span><span style="color: #4070A0">"</span><span style="color: #BBB"> </span><span style="color: #4070A0">"</span><span style="color: #007020; font-weight: bold">$(</span>basename<span style="color: #BBB"> </span><span style="color: #4070A0">"</span><span style="color: #BB60D5">$SRC</span><span style="color: #4070A0">"</span><span style="color: #007020; font-weight: bold">)</span><span style="color: #4070A0">"</span>
+
+<span style="color: #60A0B0; font-style: italic"># integrity: store sha256 beside the object so any downstream can verify</span>
+<span style="color: #BB60D5">sha</span><span style="color: #666">=</span><span style="color: #007020; font-weight: bold">$(</span>sha256sum<span style="color: #BBB"> </span><span style="color: #4070A0">"</span><span style="color: #BB60D5">$archive</span><span style="color: #4070A0">"</span><span style="color: #BBB"> </span>|<span style="color: #BBB"> </span>awk<span style="color: #BBB"> </span><span style="color: #4070A0">'{print $1}'</span><span style="color: #007020; font-weight: bold">)</span>
+<span style="color: #007020">echo</span><span style="color: #BBB"> </span><span style="color: #4070A0">"</span><span style="color: #BB60D5">$sha</span><span style="color: #4070A0">  </span><span style="color: #007020; font-weight: bold">$(</span>basename<span style="color: #BBB"> </span><span style="color: #4070A0">"</span><span style="color: #BB60D5">$archive</span><span style="color: #4070A0">"</span><span style="color: #007020; font-weight: bold">)</span><span style="color: #4070A0">"</span><span style="color: #BBB"> </span>&gt;<span style="color: #BBB"> </span><span style="color: #4070A0">"</span><span style="color: #70A0D0; font-style: italic">${</span><span style="color: #BB60D5">archive</span><span style="color: #70A0D0; font-style: italic">}</span><span style="color: #4070A0">.sha256"</span>
+
+<span style="color: #007020; font-weight: bold">if</span><span style="color: #BBB"> </span><span style="color: #666">((</span><span style="color: #BBB"> </span>DRY<span style="color: #BBB"> </span><span style="color: #666">))</span>;<span style="color: #BBB"> </span><span style="color: #007020; font-weight: bold">then</span>
+<span style="color: #BBB">  </span><span style="color: #007020">echo</span><span style="color: #BBB"> </span><span style="color: #4070A0">"DRY: would upload </span><span style="color: #BB60D5">$archive</span><span style="color: #4070A0"> (sha=</span><span style="color: #BB60D5">$sha</span><span style="color: #4070A0">) to s3://</span><span style="color: #BB60D5">$BUCKET</span><span style="color: #4070A0">/</span><span style="color: #BB60D5">$PREFIX</span><span style="color: #4070A0">/"</span>
+<span style="color: #007020; font-weight: bold">else</span>
+<span style="color: #BBB">  </span>aws<span style="color: #BBB"> </span>s3<span style="color: #BBB"> </span>cp<span style="color: #BBB"> </span><span style="color: #4070A0">"</span><span style="color: #BB60D5">$archive</span><span style="color: #4070A0">"</span><span style="color: #BBB">          </span><span style="color: #4070A0">"s3://</span><span style="color: #BB60D5">$BUCKET</span><span style="color: #4070A0">/</span><span style="color: #BB60D5">$PREFIX</span><span style="color: #4070A0">/"</span><span style="color: #BBB"> </span>--sse<span style="color: #BBB"> </span>AES256<span style="color: #BBB"> </span>--only-show-errors
+<span style="color: #BBB">  </span>aws<span style="color: #BBB"> </span>s3<span style="color: #BBB"> </span>cp<span style="color: #BBB"> </span><span style="color: #4070A0">"</span><span style="color: #70A0D0; font-style: italic">${</span><span style="color: #BB60D5">archive</span><span style="color: #70A0D0; font-style: italic">}</span><span style="color: #4070A0">.sha256"</span><span style="color: #BBB"> </span><span style="color: #4070A0">"s3://</span><span style="color: #BB60D5">$BUCKET</span><span style="color: #4070A0">/</span><span style="color: #BB60D5">$PREFIX</span><span style="color: #4070A0">/"</span><span style="color: #BBB"> </span>--sse<span style="color: #BBB"> </span>AES256<span style="color: #BBB"> </span>--only-show-errors
+<span style="color: #007020; font-weight: bold">fi</span>
+
+<span style="color: #60A0B0; font-style: italic"># prune: list, filter by LastModified, delete</span>
+aws<span style="color: #BBB"> </span>s3api<span style="color: #BBB"> </span>list-objects-v2<span style="color: #BBB"> </span>--bucket<span style="color: #BBB"> </span><span style="color: #4070A0">"</span><span style="color: #BB60D5">$BUCKET</span><span style="color: #4070A0">"</span><span style="color: #BBB"> </span>--prefix<span style="color: #BBB"> </span><span style="color: #4070A0">"</span><span style="color: #BB60D5">$PREFIX</span><span style="color: #4070A0">/"</span><span style="color: #BBB"> </span><span style="color: #4070A0; font-weight: bold">\</span>
+<span style="color: #BBB">  </span>--query<span style="color: #BBB"> </span><span style="color: #4070A0">"Contents[?LastModified&lt;='</span><span style="color: #007020; font-weight: bold">$(</span>date<span style="color: #BBB"> </span>-u<span style="color: #BBB"> </span>-d<span style="color: #BBB"> </span><span style="color: #4070A0">"</span><span style="color: #BB60D5">$RETAIN_DAYS</span><span style="color: #4070A0"> days ago"</span><span style="color: #BBB"> </span>+%Y-%m-%dT%H:%M:%SZ<span style="color: #007020; font-weight: bold">)</span><span style="color: #4070A0">'].Key"</span><span style="color: #BBB"> </span><span style="color: #4070A0; font-weight: bold">\</span>
+<span style="color: #BBB">  </span>--output<span style="color: #BBB"> </span>text<span style="color: #BBB"> </span>|<span style="color: #BBB"> </span>tr<span style="color: #BBB"> </span><span style="color: #4070A0">'\t'</span><span style="color: #BBB"> </span><span style="color: #4070A0">'\n'</span><span style="color: #BBB"> </span>|<span style="color: #BBB"> </span>grep<span style="color: #BBB"> </span>-v<span style="color: #BBB"> </span><span style="color: #4070A0">'^$'</span><span style="color: #BBB"> </span>|<span style="color: #BBB"> </span><span style="color: #007020; font-weight: bold">while</span><span style="color: #BBB"> </span><span style="color: #007020">read</span><span style="color: #BBB"> </span>-r<span style="color: #BBB"> </span>key;<span style="color: #BBB"> </span><span style="color: #007020; font-weight: bold">do</span>
+<span style="color: #BBB">    </span><span style="color: #666">((</span><span style="color: #BBB"> </span>DRY<span style="color: #BBB"> </span><span style="color: #666">))</span><span style="color: #BBB"> </span><span style="color: #666">&amp;&amp;</span><span style="color: #BBB"> </span><span style="color: #007020">echo</span><span style="color: #BBB"> </span><span style="color: #4070A0">"DRY: would delete s3://</span><span style="color: #BB60D5">$BUCKET</span><span style="color: #4070A0">/</span><span style="color: #BB60D5">$key</span><span style="color: #4070A0">"</span><span style="color: #BBB"> </span><span style="color: #4070A0; font-weight: bold">\</span>
+<span style="color: #BBB">               </span><span style="color: #666">||</span><span style="color: #BBB"> </span>aws<span style="color: #BBB"> </span>s3<span style="color: #BBB"> </span>rm<span style="color: #BBB"> </span><span style="color: #4070A0">"s3://</span><span style="color: #BB60D5">$BUCKET</span><span style="color: #4070A0">/</span><span style="color: #BB60D5">$key</span><span style="color: #4070A0">"</span>
+<span style="color: #BBB">  </span><span style="color: #007020; font-weight: bold">done</span>
+</code></pre></div>
+
+<h3 id="25-api-call-with-retrybackoff-json-parsing-and-secret-safe-logging">2.5  API call with retry/backoff, JSON parsing, and secret-safe logging</h3>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code><span style="color: #60A0B0; font-style: italic">#!/usr/bin/env bash</span>
+<span style="color: #60A0B0; font-style: italic"># notify-pd.sh — create a PagerDuty event with retry/backoff and jq-based response parsing.</span>
+<span style="color: #007020">set</span><span style="color: #BBB"> </span>-Eeuo<span style="color: #BBB"> </span>pipefail
+
+:<span style="color: #BBB"> </span><span style="color: #4070A0">"</span><span style="color: #70A0D0; font-style: italic">${</span><span style="color: #BB60D5">PD_TOKEN</span>:?set PD_TOKEN<span style="color: #70A0D0; font-style: italic">}</span><span style="color: #4070A0">"</span><span style="color: #BBB">              </span><span style="color: #60A0B0; font-style: italic"># fail loudly if unset</span>
+:<span style="color: #BBB"> </span><span style="color: #4070A0">"</span><span style="color: #70A0D0; font-style: italic">${</span><span style="color: #BB60D5">PD_SERVICE</span>:?set PD_SERVICE<span style="color: #70A0D0; font-style: italic">}</span><span style="color: #4070A0">"</span>
+<span style="color: #BB60D5">SEVERITY</span><span style="color: #666">=</span><span style="color: #70A0D0; font-style: italic">${</span><span style="color: #BB60D5">1</span><span style="color: #007020; font-weight: bold">:-</span><span style="color: #BB60D5">error</span><span style="color: #70A0D0; font-style: italic">}</span>
+<span style="color: #BB60D5">SUMMARY</span><span style="color: #666">=</span><span style="color: #70A0D0; font-style: italic">${</span><span style="color: #BB60D5">2</span><span style="color: #007020; font-weight: bold">:-</span><span style="color: #4070A0">"unspecified alert"</span><span style="color: #70A0D0; font-style: italic">}</span>
+
+<span style="color: #BB60D5">payload</span><span style="color: #666">=</span><span style="color: #007020; font-weight: bold">$(</span>jq<span style="color: #BBB"> </span>-nc<span style="color: #BBB"> </span><span style="color: #4070A0; font-weight: bold">\</span>
+<span style="color: #BBB">  </span>--arg<span style="color: #BBB"> </span>sev<span style="color: #BBB"> </span><span style="color: #4070A0">"</span><span style="color: #BB60D5">$SEVERITY</span><span style="color: #4070A0">"</span><span style="color: #BBB"> </span><span style="color: #4070A0; font-weight: bold">\</span>
+<span style="color: #BBB">  </span>--arg<span style="color: #BBB"> </span>sum<span style="color: #BBB"> </span><span style="color: #4070A0">"</span><span style="color: #BB60D5">$SUMMARY</span><span style="color: #4070A0">"</span><span style="color: #BBB"> </span><span style="color: #4070A0; font-weight: bold">\</span>
+<span style="color: #BBB">  </span>--arg<span style="color: #BBB"> </span>src<span style="color: #BBB"> </span><span style="color: #4070A0">"</span><span style="color: #007020; font-weight: bold">$(</span>hostname<span style="color: #BBB"> </span>-f<span style="color: #007020; font-weight: bold">)</span><span style="color: #4070A0">"</span><span style="color: #BBB"> </span><span style="color: #4070A0; font-weight: bold">\</span>
+<span style="color: #BBB">  </span>--arg<span style="color: #BBB"> </span>key<span style="color: #BBB"> </span><span style="color: #4070A0">"</span><span style="color: #BB60D5">$PD_SERVICE</span><span style="color: #4070A0">"</span><span style="color: #BBB"> </span><span style="color: #4070A0; font-weight: bold">\</span>
+<span style="color: #BBB">  </span><span style="color: #4070A0">'{routing_key:$key, event_action:"trigger",</span>
+<span style="color: #4070A0">    payload:{summary:$sum, severity:$sev, source:$src}}'</span><span style="color: #007020; font-weight: bold">)</span>
+
+post<span style="color: #666">()</span><span style="color: #BBB"> </span><span style="color: #666">{</span>
+<span style="color: #BBB">  </span>curl<span style="color: #BBB"> </span>-sS<span style="color: #BBB"> </span>-o<span style="color: #BBB"> </span>/tmp/pd.resp<span style="color: #BBB"> </span>-w<span style="color: #BBB"> </span><span style="color: #4070A0">'%{http_code}'</span><span style="color: #BBB"> </span><span style="color: #4070A0; font-weight: bold">\</span>
+<span style="color: #BBB">       </span>-H<span style="color: #BBB"> </span><span style="color: #4070A0">"Content-Type: application/json"</span><span style="color: #BBB"> </span><span style="color: #4070A0; font-weight: bold">\</span>
+<span style="color: #BBB">       </span>-X<span style="color: #BBB"> </span>POST<span style="color: #BBB"> </span>--max-time<span style="color: #BBB"> </span><span style="color: #40A070">10</span><span style="color: #BBB"> </span><span style="color: #4070A0; font-weight: bold">\</span>
+<span style="color: #BBB">       </span>--data<span style="color: #BBB"> </span><span style="color: #4070A0">"</span><span style="color: #BB60D5">$payload</span><span style="color: #4070A0">"</span><span style="color: #BBB"> </span><span style="color: #4070A0; font-weight: bold">\</span>
+<span style="color: #BBB">       </span>https://events.pagerduty.com/v2/enqueue
+<span style="color: #666">}</span>
+
+<span style="color: #BB60D5">code</span><span style="color: #666">=</span><span style="color: #40A070">000</span>
+<span style="color: #007020; font-weight: bold">for</span><span style="color: #BBB"> </span>i<span style="color: #BBB"> </span><span style="color: #007020; font-weight: bold">in</span><span style="color: #BBB"> </span><span style="color: #40A070">1</span><span style="color: #BBB"> </span><span style="color: #40A070">2</span><span style="color: #BBB"> </span><span style="color: #40A070">3</span><span style="color: #BBB"> </span><span style="color: #40A070">4</span><span style="color: #BBB"> </span><span style="color: #40A070">5</span>;<span style="color: #BBB"> </span><span style="color: #007020; font-weight: bold">do</span>
+<span style="color: #BBB">  </span><span style="color: #BB60D5">code</span><span style="color: #666">=</span><span style="color: #007020; font-weight: bold">$(</span>post<span style="color: #BBB"> </span><span style="color: #666">||</span><span style="color: #BBB"> </span><span style="color: #007020">echo</span><span style="color: #BBB"> </span><span style="color: #40A070">000</span><span style="color: #007020; font-weight: bold">)</span>
+<span style="color: #BBB">  </span><span style="color: #007020; font-weight: bold">case</span><span style="color: #BBB"> </span><span style="color: #4070A0">"</span><span style="color: #BB60D5">$code</span><span style="color: #4070A0">"</span><span style="color: #BBB"> </span><span style="color: #007020; font-weight: bold">in</span>
+<span style="color: #BBB">    </span><span style="color: #40A070">2</span>*<span style="color: #666">)</span><span style="color: #BBB"> </span><span style="color: #007020; font-weight: bold">break</span><span style="color: #BBB"> </span>;;<span style="color: #BBB">                              </span><span style="color: #60A0B0; font-style: italic"># success</span>
+<span style="color: #BBB">    </span><span style="color: #40A070">4</span>*<span style="color: #666">)</span><span style="color: #BBB"> </span><span style="color: #007020">echo</span><span style="color: #BBB"> </span><span style="color: #4070A0">"client error </span><span style="color: #BB60D5">$code</span><span style="color: #4070A0">"</span>;<span style="color: #BBB"> </span>cat<span style="color: #BBB"> </span>/tmp/pd.resp;<span style="color: #BBB"> </span><span style="color: #007020">exit</span><span style="color: #BBB"> </span><span style="color: #40A070">1</span><span style="color: #BBB"> </span>;;<span style="color: #BBB">   </span><span style="color: #60A0B0; font-style: italic"># don't retry 4xx</span>
+<span style="color: #BBB">    </span>*<span style="color: #666">)</span><span style="color: #BBB">  </span>sleep<span style="color: #BBB"> </span><span style="color: #007020; font-weight: bold">$((</span><span style="color: #40A070">2</span><span style="color: #BBB"> </span><span style="color: #666">**</span><span style="color: #BBB"> </span><span style="color: #BB60D5">i</span><span style="color: #007020; font-weight: bold">))</span><span style="color: #BBB"> </span>;;<span style="color: #BBB">                  </span><span style="color: #60A0B0; font-style: italic"># exponential backoff for 5xx/network</span>
+<span style="color: #BBB">  </span><span style="color: #007020; font-weight: bold">esac</span>
+<span style="color: #007020; font-weight: bold">done</span>
+
+<span style="color: #666">[[</span><span style="color: #BBB"> </span><span style="color: #4070A0">"</span><span style="color: #BB60D5">$code</span><span style="color: #4070A0">"</span><span style="color: #BBB"> </span><span style="color: #666">=</span>~<span style="color: #BBB"> </span>^2<span style="color: #BBB"> </span><span style="color: #666">]]</span><span style="color: #BBB"> </span><span style="color: #666">||</span><span style="color: #BBB"> </span><span style="color: #666">{</span><span style="color: #BBB"> </span><span style="color: #007020">echo</span><span style="color: #BBB"> </span><span style="color: #4070A0">"giving up after retries, last code=</span><span style="color: #BB60D5">$code</span><span style="color: #4070A0">"</span>;<span style="color: #BBB"> </span><span style="color: #007020">exit</span><span style="color: #BBB"> </span><span style="color: #40A070">1</span>;<span style="color: #BBB"> </span><span style="color: #666">}</span>
+
+<span style="color: #BB60D5">dedup</span><span style="color: #666">=</span><span style="color: #007020; font-weight: bold">$(</span>jq<span style="color: #BBB"> </span>-r<span style="color: #BBB"> </span><span style="color: #4070A0">'.dedup_key // empty'</span><span style="color: #BBB"> </span>/tmp/pd.resp<span style="color: #007020; font-weight: bold">)</span>
+<span style="color: #007020">echo</span><span style="color: #BBB"> </span><span style="color: #4070A0">"pd ok dedup=</span><span style="color: #BB60D5">$dedup</span><span style="color: #4070A0">"</span>
+
+<span style="color: #60A0B0; font-style: italic"># NOTE: PD_TOKEN never printed, never passed on command line (which would show in `ps`)</span>
+</code></pre></div>
+
+<h3 id="26-safe-while-read-parallelism-with-xargs-p">2.6  Safe <code>while read</code> + parallelism with <code>xargs -P</code></h3>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code><span style="color: #60A0B0; font-style: italic"># sweep health checks across 500 hosts, 20 at a time, 5s timeout each</span>
+awk<span style="color: #BBB"> </span><span style="color: #4070A0">'{print $1}'</span><span style="color: #BBB"> </span>hosts.txt<span style="color: #BBB"> </span>|<span style="color: #BBB"> </span>xargs<span style="color: #BBB"> </span>-P<span style="color: #BBB"> </span><span style="color: #40A070">20</span><span style="color: #BBB"> </span>-I<span style="color: #666">{}</span><span style="color: #BBB"> </span>-n1<span style="color: #BBB"> </span><span style="color: #4070A0; font-weight: bold">\</span>
+<span style="color: #BBB">  </span>bash<span style="color: #BBB"> </span>-c<span style="color: #BBB"> </span><span style="color: #4070A0">'timeout 5 bash -c "&gt;/dev/tcp/$0/22" &amp;&amp; echo "$0 ok" || echo "$0 DOWN"'</span><span style="color: #BBB"> </span><span style="color: #666">{}</span>
+</code></pre></div>
+
+<p>Why not a bash <code>for</code> loop? Sequential, slow, no concurrency. <code>xargs -P</code> parallelizes cleanly without pulling in GNU parallel.</p>
+<hr>
+<h2 id="3-tiered-scenario-based-interview-qa">3. Tiered Scenario-Based Interview Q&amp;A</h2>
+<h3 id="basic-foundational-20-questions">Basic — Foundational (20 Questions)</h3>
+<p><strong>Q1. What does <code>#!/usr/bin/env bash</code> mean and why prefer it over <code>#!/bin/bash</code>?</strong>
+The shebang tells the kernel which interpreter to run. <code>env bash</code> searches <code>PATH</code> for bash — portable across macOS/Linux/Alpine where bash may live in different paths. <code>#!/bin/bash</code> hard-codes <code>/bin/bash</code>, which does not exist on NixOS and other minimal images.</p>
+<p><strong>Q2. Difference between <code>' '</code> and <code>" "</code>?</strong>
+Single quotes are literal — no variable, command, or escape expansion. Double quotes allow <code>$var</code>, <code>$(cmd)</code>, and <code>\</code> escapes. Prefer single quotes for static text; use double quotes when you need expansion.</p>
+<p><strong>Q3. What is the difference between <code>$*</code> and <code>$@</code>?</strong>
+Both represent all positional args. <strong>Quoted</strong>: <code>"$*"</code> joins them into one string separated by the first char of <code>IFS</code>; <code>"$@"</code> expands to separate quoted words — this is almost always what you want. Rule: <code>for a in "$@"</code> not <code>for a in "$*"</code>.</p>
+<p><strong>Q4. How do you check if a variable is set?</strong>
+<code>[[ -v var ]]</code> (bash 4.2+) or <code>[[ -n "${var+x}" ]]</code> (POSIX). Using <code>[[ -z "$var" ]]</code> only tells you it's <strong>empty</strong>, not that it's unset.</p>
+<p><strong>Q5. What does <code>$?</code> represent?</strong>
+The exit status of the last foreground command: <code>0</code> success, non-zero failure. Capture it into a variable immediately — the next command overwrites it.</p>
+<p><strong>Q6. Explain <code>set -e</code>.</strong>
+Exit the script on the first command that returns non-zero (with several exceptions: commands in <code>if</code>/<code>while</code> conditions, in pipelines unless <code>pipefail</code>, with <code>||</code>/<code>&amp;&amp;</code>). Always combine with <code>-u -o pipefail</code>.</p>
+<p><strong>Q7. What does <code>set -o pipefail</code> do?</strong>
+Makes a pipeline fail (return non-zero) if <strong>any</strong> command in it fails, not just the last one. Without it, <code>false | true</code> returns 0.</p>
+<p><strong>Q8. What is the difference between <code>[ ]</code> and <code>[[ ]]</code>?</strong>
+<code>[ ]</code> is POSIX <code>test</code>, an external-looking builtin; needs quoting, uses <code>-a</code>/<code>-o</code>. <code>[[ ]]</code> is a bash keyword with saner syntax, regex (<code>=~</code>), pattern matching, and <code>&amp;&amp;</code>/<code>||</code>. Prefer <code>[[ ]]</code> in bash scripts.</p>
+<p><strong>Q9. How do you make a variable read-only?</strong>
+<code>declare -r VAR=value</code> or <code>readonly VAR</code>.</p>
+<p><strong>Q10. How do you comment out multiple lines in Bash?</strong>
+No native block comment. Use <code>#</code> on each line, or a false heredoc:</p>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code>:<span style="color: #BBB"> </span><span style="color: #4070A0">&lt;&lt;'END'</span>
+<span style="color: #4070A0">anything in here is ignored</span>
+<span style="color: #4070A0">END</span>
+</code></pre></div>
+
+<p><strong>Q11. What is the difference between <code>$(cmd)</code> and <code>`cmd`</code>?</strong>
+Both are command substitution. <code>$()</code> nests cleanly and is preferred. Backticks are legacy and hard to nest/escape.</p>
+<p><strong>Q12. How do you pass arguments to a script?</strong>
+<code>./script.sh a b c</code> — inside: <code>$0</code> script name, <code>$1</code> first arg, <code>$#</code> count, <code>"$@"</code> all args, <code>shift</code> drops the first.</p>
+<p><strong>Q13. What does <code>2&gt;&amp;1</code> mean?</strong>
+Redirect file descriptor 2 (stderr) to wherever fd 1 (stdout) currently points. Order matters: <code>cmd &gt; file 2&gt;&amp;1</code> logs both to file; <code>cmd 2&gt;&amp;1 &gt; file</code> sends stderr to the terminal and stdout to the file.</p>
+<p><strong>Q14. What is a heredoc?</strong>
+Multi-line stdin block: <code>cmd &lt;&lt;EOF ... EOF</code>. Quoting the delimiter (<code>&lt;&lt;'EOF'</code>) suppresses variable expansion — crucial when the body contains <code>$</code> characters that are meant literally (e.g., writing a config file).</p>
+<p><strong>Q15. How do you add two numbers in bash?</strong>
+<code>sum=$((a + b))</code> using arithmetic expansion. <code>expr</code> and <code>let</code> are older/slower. For floats, use <code>bc</code> or <code>awk</code>.</p>
+<p><strong>Q16. What is the difference between a shell function and a script?</strong>
+A function runs in the current shell (can modify its variables, no fork). A script runs in a new process. Use functions for reusable pieces inside one script; scripts for standalone tools.</p>
+<p><strong>Q17. What does <code>shift</code> do?</strong>
+Removes the first positional parameter; <code>$2</code> becomes <code>$1</code>, and <code>$#</code> decreases by one. Use in arg-parsing loops.</p>
+<p><strong>Q18. How do you read a file line-by-line safely?</strong></p>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code><span style="color: #007020; font-weight: bold">while</span><span style="color: #BBB"> </span><span style="color: #BB60D5">IFS</span><span style="color: #666">=</span><span style="color: #BBB"> </span><span style="color: #007020">read</span><span style="color: #BBB"> </span>-r<span style="color: #BBB"> </span>line;<span style="color: #BBB"> </span><span style="color: #007020; font-weight: bold">do</span><span style="color: #BBB"> </span><span style="color: #007020">printf</span><span style="color: #BBB"> </span><span style="color: #4070A0">'%s\n'</span><span style="color: #BBB"> </span><span style="color: #4070A0">"</span><span style="color: #BB60D5">$line</span><span style="color: #4070A0">"</span>;<span style="color: #BBB"> </span><span style="color: #007020; font-weight: bold">done</span><span style="color: #BBB"> </span>&lt;<span style="color: #BBB"> </span><span style="color: #4070A0">"</span><span style="color: #BB60D5">$file</span><span style="color: #4070A0">"</span>
+</code></pre></div>
+
+<p><code>IFS=</code> preserves leading/trailing whitespace; <code>-r</code> disables backslash escapes. Avoid <code>for line in $(cat file)</code> — that word-splits on spaces and globs.</p>
+<p><strong>Q19. What does <code>trap</code> do?</strong>
+Registers a handler for signals or pseudo-signals (<code>EXIT</code>, <code>ERR</code>, <code>DEBUG</code>). Essential for cleanup (<code>trap 'rm -rf "$tmp"' EXIT</code>) and graceful shutdown.</p>
+<p><strong>Q20. How do you check if a file exists and is non-empty?</strong>
+<code>[[ -s "$file" ]]</code> — true if file exists and size &gt; 0. <code>[[ -e ]]</code> just existence, <code>[[ -f ]]</code> regular file, <code>[[ -d ]]</code> directory.</p>
+<hr>
+<h3 id="intermediate-implementation-security-optimization-20-questions">Intermediate — Implementation, Security &amp; Optimization (20 Questions)</h3>
+<p><strong>Q1. Why is <code>set -e</code> not enough on its own?</strong>
+It silently ignores failures inside pipelines, subshells, commands with <code>!</code>, and commands used as conditions. Combine with <code>-u</code> (unset vars) and <code>-o pipefail</code> (pipe failures), and add an <code>ERR</code> trap to log context.</p>
+<p><strong>Q2. How do you prevent two instances of the same script from running concurrently?</strong>
+File lock via <code>flock</code>:</p>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code><span style="color: #007020">exec</span><span style="color: #BBB"> </span><span style="color: #40A070">9</span>&gt;/var/lock/myjob.lock
+flock<span style="color: #BBB"> </span>-n<span style="color: #BBB"> </span><span style="color: #40A070">9</span><span style="color: #BBB"> </span><span style="color: #666">||</span><span style="color: #BBB"> </span><span style="color: #666">{</span><span style="color: #BBB"> </span><span style="color: #007020">echo</span><span style="color: #BBB"> </span><span style="color: #4070A0">"already running"</span>;<span style="color: #BBB"> </span><span style="color: #007020">exit</span><span style="color: #BBB"> </span><span style="color: #40A070">0</span>;<span style="color: #BBB"> </span><span style="color: #666">}</span>
+</code></pre></div>
+
+<p>The lock releases automatically when fd 9 closes (script exits). Safer than PID files, which don't survive crashes cleanly.</p>
+<p><strong>Q3. How do you avoid leaking secrets passed on the command line?</strong>
+Anything in <code>argv</code> shows in <code>ps -ef</code>. Options: read from env vars, from stdin, or from a protected file (<code>chmod 600</code>). For curl, use <code>--data @file</code> or <code>-H "Authorization: Bearer $(cat tok)"</code> — the file path appears in <code>ps</code>, not the token.</p>
+<p><strong>Q4. Explain the difference between <code>$( )</code> subshell and <code>( )</code> grouping.</strong>
+<code>$( )</code> runs and substitutes <strong>output</strong>. <code>( )</code> runs commands in a subshell for isolation (cd/env changes don't leak). <code>{ ... ; }</code> runs commands grouped in the <strong>current</strong> shell.</p>
+<p><strong>Q5. How do you write a function that returns a value?</strong>
+Functions return an <strong>exit code</strong> (0–255). To return data: <code>echo</code>/<code>printf</code> to stdout and capture via <code>$(fn)</code>, or write into a nameref passed by caller:</p>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code>get_ip<span style="color: #666">()</span><span style="color: #BBB"> </span><span style="color: #666">{</span><span style="color: #BBB"> </span><span style="color: #007020">local</span><span style="color: #BBB"> </span>-n<span style="color: #BBB"> </span><span style="color: #BB60D5">out</span><span style="color: #666">=</span><span style="color: #BB60D5">$1</span>;<span style="color: #BBB"> </span><span style="color: #BB60D5">out</span><span style="color: #666">=</span><span style="color: #007020; font-weight: bold">$(</span>dig<span style="color: #BBB"> </span>+short<span style="color: #BBB"> </span><span style="color: #4070A0">"</span><span style="color: #BB60D5">$2</span><span style="color: #4070A0">"</span><span style="color: #007020; font-weight: bold">)</span>;<span style="color: #BBB"> </span><span style="color: #666">}</span>
+get_ip<span style="color: #BBB"> </span>ip<span style="color: #BBB"> </span>api.example.com;<span style="color: #BBB"> </span><span style="color: #007020">echo</span><span style="color: #BBB"> </span><span style="color: #4070A0">"</span><span style="color: #BB60D5">$ip</span><span style="color: #4070A0">"</span>
+</code></pre></div>
+
+<p><strong>Q6. What is the difference between <code>exec cmd</code> and just <code>cmd</code>?</strong>
+<code>exec cmd</code> <strong>replaces</strong> the current shell process with <code>cmd</code> — no new PID, no return. Useful at the end of wrapper scripts (preserves signals, avoids extra fork). <code>exec &gt;file</code> without a command redirects all future output of the script.</p>
+<p><strong>Q7. How do you make a script idempotent?</strong>
+- Check state before acting (<code>if ! grep -q "$line" "$file"; then echo "$line" &gt;&gt; "$file"; fi</code>).
+- Use atomic operations (<code>mv</code> into place instead of writing in place).
+- Use <code>mkdir -p</code>, <code>ln -sfn</code>, <code>install -D</code>.
+- Verify end state matches intent at the end.</p>
+<p><strong>Q8. How do you capture both stdout and stderr into different variables?</strong>
+Standard trick using fd swapping:</p>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code><span style="color: #BB60D5">out</span><span style="color: #666">=</span><span style="color: #007020; font-weight: bold">$(</span><span style="color: #666">{</span><span style="color: #BBB"> </span><span style="color: #BB60D5">err</span><span style="color: #666">=</span><span style="color: #007020; font-weight: bold">$(</span>cmd<span style="color: #BBB"> </span><span style="color: #40A070">2</span>&gt;&amp;<span style="color: #40A070">1</span><span style="color: #BBB"> </span>&gt;&amp;<span style="color: #40A070">3</span><span style="color: #BBB"> </span><span style="color: #40A070">3</span>&gt;&amp;-<span style="color: #007020; font-weight: bold">)</span>;<span style="color: #BBB"> </span><span style="color: #666">}</span><span style="color: #BBB"> </span><span style="color: #40A070">3</span>&gt;&amp;<span style="color: #40A070">1</span><span style="color: #007020; font-weight: bold">)</span>;<span style="color: #BBB"> </span><span style="color: #BB60D5">rc</span><span style="color: #666">=</span><span style="color: #BB60D5">$?</span>
+</code></pre></div>
+
+<p>Easier alternative: write stderr to a temp file.</p>
+<p><strong>Q9. What is the difference between <code>||</code> and <code>|</code>?</strong>
+<code>|</code> is a pipe (stdout → next stdin). <code>||</code> is logical OR — runs the right side only if the left returned non-zero (<code>cmd || fallback</code>).</p>
+<p><strong>Q10. Explain <code>IFS</code> and why you'd change it.</strong>
+Internal Field Separator — default <code>" \t\n"</code> controls word-splitting and <code>read</code> parsing. Set <code>IFS=,</code> to split CSV: <code>IFS=, read -ra fields &lt;&lt;&lt; "$line"</code>. Set <code>IFS=$'\n\t'</code> at the top of scripts to avoid surprises with spaces in filenames.</p>
+<p><strong>Q11. How do you implement retry with exponential backoff?</strong></p>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code>retry<span style="color: #666">()</span><span style="color: #BBB"> </span><span style="color: #666">{</span>
+<span style="color: #BBB">  </span><span style="color: #007020">local</span><span style="color: #BBB"> </span><span style="color: #BB60D5">n</span><span style="color: #666">=</span><span style="color: #40A070">0</span><span style="color: #BBB"> </span><span style="color: #BB60D5">max</span><span style="color: #666">=</span><span style="color: #70A0D0; font-style: italic">${</span><span style="color: #BB60D5">1</span><span style="color: #007020; font-weight: bold">:-</span><span style="color: #BB60D5">5</span><span style="color: #70A0D0; font-style: italic">}</span>;<span style="color: #BBB"> </span><span style="color: #007020">shift</span>
+<span style="color: #BBB">  </span><span style="color: #007020; font-weight: bold">until</span><span style="color: #BBB"> </span><span style="color: #4070A0">"</span><span style="color: #BB60D5">$@</span><span style="color: #4070A0">"</span>;<span style="color: #BBB"> </span><span style="color: #007020; font-weight: bold">do</span>
+<span style="color: #BBB">    </span><span style="color: #666">((</span><span style="color: #BBB"> </span>++n<span style="color: #BBB"> </span>&gt;<span style="color: #666">=</span><span style="color: #BBB"> </span>max<span style="color: #BBB"> </span><span style="color: #666">))</span><span style="color: #BBB"> </span><span style="color: #666">&amp;&amp;</span><span style="color: #BBB"> </span><span style="color: #007020; font-weight: bold">return</span><span style="color: #BBB"> </span><span style="color: #40A070">1</span>
+<span style="color: #BBB">    </span>sleep<span style="color: #BBB"> </span><span style="color: #007020; font-weight: bold">$((</span><span style="color: #BBB"> </span><span style="color: #40A070">2</span><span style="color: #BBB"> </span><span style="color: #666">**</span><span style="color: #BBB"> </span><span style="color: #BB60D5">n</span><span style="color: #BBB"> </span><span style="color: #007020; font-weight: bold">))</span>
+<span style="color: #BBB">  </span><span style="color: #007020; font-weight: bold">done</span>
+<span style="color: #666">}</span>
+retry<span style="color: #BBB"> </span><span style="color: #40A070">5</span><span style="color: #BBB"> </span>curl<span style="color: #BBB"> </span>-fsS<span style="color: #BBB"> </span>https://api/health
+</code></pre></div>
+
+<p><strong>Q12. How do you parse JSON in bash?</strong>
+Use <code>jq</code> — do not regex JSON.</p>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code><span style="color: #BB60D5">version</span><span style="color: #666">=</span><span style="color: #007020; font-weight: bold">$(</span>jq<span style="color: #BBB"> </span>-r<span style="color: #BBB"> </span><span style="color: #4070A0">'.app.version // "unknown"'</span><span style="color: #BBB"> </span>config.json<span style="color: #007020; font-weight: bold">)</span>
+jq<span style="color: #BBB"> </span>-r<span style="color: #BBB"> </span><span style="color: #4070A0">'.items[] | select(.active) | .id'</span><span style="color: #BBB"> </span>data.json
+</code></pre></div>
+
+<p><code>jq -e</code> returns non-zero on null/empty → scriptable.</p>
+<p><strong>Q13. How do you escape a literal <code>$</code> in a heredoc?</strong>
+Either backslash (<code>\$</code>) in an unquoted heredoc, or quote the delimiter: <code>&lt;&lt;'EOF' ... EOF</code> — then <strong>nothing</strong> expands.</p>
+<p><strong>Q14. How do you sort/unique/count log lines?</strong></p>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code>awk<span style="color: #BBB"> </span><span style="color: #4070A0">'{print $7}'</span><span style="color: #BBB"> </span>access.log<span style="color: #BBB"> </span>|<span style="color: #BBB"> </span>sort<span style="color: #BBB"> </span>|<span style="color: #BBB"> </span>uniq<span style="color: #BBB"> </span>-c<span style="color: #BBB"> </span>|<span style="color: #BBB"> </span>sort<span style="color: #BBB"> </span>-rn<span style="color: #BBB"> </span>|<span style="color: #BBB"> </span>head
+</code></pre></div>
+
+<p><code>sort | uniq -c</code> is the canonical count-per-value idiom.</p>
+<p><strong>Q15. Why avoid <code>cat file | grep x</code>?</strong>
+Useless use of cat; <code>grep x file</code> is faster and preserves filename in output. <code>grep</code> also handles multiple files directly.</p>
+<p><strong>Q16. How do you write to multiple outputs at once?</strong>
+<code>cmd | tee a.log b.log</code> writes to both files and stdout. <code>tee -a</code> appends. Combine with process substitution: <code>cmd | tee &gt;(gzip &gt; out.gz) &gt;(sha256sum &gt; out.sha)</code>.</p>
+<p><strong>Q17. How do you do math with floating-point in bash?</strong>
+Bash arithmetic is integer only. Use <code>bc -l</code> or <code>awk</code>:</p>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code><span style="color: #BB60D5">pct</span><span style="color: #666">=</span><span style="color: #007020; font-weight: bold">$(</span>awk<span style="color: #BBB"> </span>-v<span style="color: #BBB"> </span><span style="color: #BB60D5">a</span><span style="color: #666">=</span><span style="color: #4070A0">"</span><span style="color: #BB60D5">$done</span><span style="color: #4070A0">"</span><span style="color: #BBB"> </span>-v<span style="color: #BBB"> </span><span style="color: #BB60D5">b</span><span style="color: #666">=</span><span style="color: #4070A0">"</span><span style="color: #BB60D5">$total</span><span style="color: #4070A0">"</span><span style="color: #BBB"> </span><span style="color: #4070A0">'BEGIN{printf "%.2f", a/b*100}'</span><span style="color: #007020; font-weight: bold">)</span>
+</code></pre></div>
+
+<p><strong>Q18. What's the difference between <code>. script.sh</code> (or <code>source</code>) and <code>./script.sh</code>?</strong>
+<code>source</code> executes the file in the <strong>current</strong> shell (variables/functions persist; exits terminate your shell). <code>./script.sh</code> runs a child process in a new shell.</p>
+<p><strong>Q19. How do you redirect stderr of only one command inside a pipeline?</strong></p>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code>noisy<span style="color: #BBB"> </span><span style="color: #40A070">2</span>&gt;/dev/null<span style="color: #BBB"> </span>|<span style="color: #BBB"> </span>grep<span style="color: #BBB"> </span>ok
+<span style="color: #60A0B0; font-style: italic"># or keep stderr but pipe it separately:</span>
+noisy<span style="color: #BBB"> </span><span style="color: #40A070">2</span>&gt;<span style="color: #BBB"> </span>&gt;<span style="color: #666">(</span>logger<span style="color: #BBB"> </span>-t<span style="color: #BBB"> </span>noisy<span style="color: #666">)</span><span style="color: #BBB"> </span>|<span style="color: #BBB"> </span>grep<span style="color: #BBB"> </span>ok
+</code></pre></div>
+
+<p><strong>Q20. Why is <code>read ans &lt; /dev/tty</code> sometimes needed?</strong>
+When a script is itself reading from a pipe (<code>echo foo | ./script.sh</code>), stdin is consumed; reading from <code>/dev/tty</code> forces interactive input from the actual terminal.</p>
+<hr>
+<h3 id="advanced-troubleshooting-architecture-20-questions">Advanced — Troubleshooting &amp; Architecture (20 Questions)</h3>
+<p><strong>Q1. A cron job runs fine interactively but fails under cron with "command not found". Why?</strong>
+Cron runs with a minimal <code>PATH</code> (usually <code>/usr/bin:/bin</code>) and no login shell, so <code>.bashrc</code>/<code>.profile</code> aren't sourced. Fixes: set <code>PATH=</code> explicitly in the crontab header, use absolute paths in the script, <code>source</code> any env file inside the script, and log stdout/stderr (<code>&gt;&gt; /var/log/job.log 2&gt;&amp;1</code>) so cron failures aren't invisible.</p>
+<p><strong>Q2. <code>set -e</code> is on but your script keeps past a failing command. Why?</strong>
+<code>-e</code> is suppressed when the failing command is:
+- In an <code>if</code>, <code>while</code>, <code>until</code>, or <code>&amp;&amp;</code>/<code>||</code> chain (except the final command).
+- Part of a pipeline when <code>pipefail</code> is off.
+- A function returning via <code>!</code> negation.</p>
+<p>Fix: enable <code>-o pipefail</code>, avoid <code>cmd1 &amp;&amp; cmd2</code> chains for critical steps, and explicitly check <code>$?</code> where needed.</p>
+<p><strong>Q3. A backup script works for 29 days then fails on day 30 with "argument list too long". Root cause?</strong>
+<code>rm *</code> or similar expanded by the shell exceeded <code>ARG_MAX</code> (typically 2 MB). Fix: <code>find . -maxdepth 1 -type f -name '*.gz' -mtime +30 -delete</code>, or pipe to <code>xargs -0</code> with <code>-print0</code>. Never trust globbing for large directories.</p>
+<p><strong>Q4. You see <code>$'\r': command not found</code> after copying a script from Windows. Cause and fix?</strong>
+Script has CRLF line endings. Bash sees <code>\r</code> as part of the command name. Fix: <code>sed -i 's/\r$//' script.sh</code> or <code>dos2unix script.sh</code>; add <code>.gitattributes</code> with <code>*.sh text eol=lf</code> to prevent recurrence.</p>
+<p><strong>Q5. A script leaks temp files on signal. How do you fix it bulletproof?</strong></p>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code><span style="color: #BB60D5">TMP</span><span style="color: #666">=</span><span style="color: #007020; font-weight: bold">$(</span>mktemp<span style="color: #BBB"> </span>-d<span style="color: #007020; font-weight: bold">)</span>
+<span style="color: #007020">trap</span><span style="color: #BBB"> </span><span style="color: #4070A0">'rm -rf "$TMP"'</span><span style="color: #BBB"> </span>EXIT<span style="color: #BBB">    </span><span style="color: #60A0B0; font-style: italic"># EXIT fires for normal exit AND after INT/TERM/ERR with -e</span>
+<span style="color: #007020">trap</span><span style="color: #BBB"> </span><span style="color: #4070A0">'exit 130'</span><span style="color: #BBB"> </span>INT<span style="color: #BBB">          </span><span style="color: #60A0B0; font-style: italic"># ensure INT propagates so EXIT runs</span>
+<span style="color: #007020">trap</span><span style="color: #BBB"> </span><span style="color: #4070A0">'exit 143'</span><span style="color: #BBB"> </span>TERM
+</code></pre></div>
+
+<p>Key: the <code>EXIT</code> trap fires for every exit path. Don't try to handle each signal separately — route them all through EXIT.</p>
+<p><strong>Q6. Your script deadlocks when reading from a command's stdout. Why?</strong>
+Classic subshell pipe trap: the right side of <code>cmd | while read</code> runs in a subshell, and if <code>cmd</code> doesn't close its pipe (buffered), <code>read</code> blocks forever. Also, variables set inside the <code>while</code> don't survive. Fix: use <strong>process substitution</strong> so the loop runs in the parent shell:</p>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code><span style="color: #007020; font-weight: bold">while</span><span style="color: #BBB"> </span><span style="color: #007020">read</span><span style="color: #BBB"> </span>-r<span style="color: #BBB"> </span>line;<span style="color: #BBB"> </span><span style="color: #007020; font-weight: bold">do</span><span style="color: #BBB"> </span><span style="color: #BB60D5">count</span><span style="color: #666">=</span><span style="color: #007020; font-weight: bold">$((</span><span style="color: #BB60D5">count</span><span style="color: #666">+</span><span style="color: #40A070">1</span><span style="color: #007020; font-weight: bold">))</span>;<span style="color: #BBB"> </span><span style="color: #007020; font-weight: bold">done</span><span style="color: #BBB"> </span>&lt;<span style="color: #BBB"> </span>&lt;<span style="color: #666">(</span>cmd<span style="color: #666">)</span>
+<span style="color: #007020">echo</span><span style="color: #BBB"> </span><span style="color: #4070A0">"</span><span style="color: #BB60D5">$count</span><span style="color: #4070A0">"</span>
+</code></pre></div>
+
+<p><strong>Q7. A deploy script works locally but intermittently fails in CI with "No such file or directory" on existing files. Why?</strong>
+Likely a race: the previous step writes a file but hasn't flushed to the shared filesystem (e.g., EFS, cached artifact store). Or the file is on a different runner. Fix: add a <code>sync</code>, poll for the file (<code>until [[ -s "$f" ]]; do sleep 0.5; done</code>), pin steps to the same runner, or materialize the artifact through the CI's cache API.</p>
+<p><strong>Q8. You have 10,000 hosts to run a command against. A <code>for</code> loop takes hours. Design a robust parallel approach.</strong></p>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code>awk<span style="color: #BBB"> </span><span style="color: #4070A0">'{print $1}'</span><span style="color: #BBB"> </span>hosts.txt<span style="color: #BBB"> </span>|<span style="color: #BBB"> </span>xargs<span style="color: #BBB"> </span>-P<span style="color: #BBB"> </span><span style="color: #40A070">50</span><span style="color: #BBB"> </span>-I<span style="color: #666">{}</span><span style="color: #BBB"> </span>-n1<span style="color: #BBB"> </span><span style="color: #4070A0; font-weight: bold">\</span>
+<span style="color: #BBB">  </span>timeout<span style="color: #BBB"> </span><span style="color: #40A070">10</span><span style="color: #BBB"> </span>ssh<span style="color: #BBB"> </span>-o<span style="color: #BBB"> </span><span style="color: #BB60D5">BatchMode</span><span style="color: #666">=</span>yes<span style="color: #BBB"> </span>-o<span style="color: #BBB"> </span><span style="color: #BB60D5">ConnectTimeout</span><span style="color: #666">=</span><span style="color: #40A070">3</span><span style="color: #BBB"> </span><span style="color: #666">{}</span><span style="color: #BBB"> </span><span style="color: #4070A0">'uptime'</span><span style="color: #BBB"> </span><span style="color: #4070A0; font-weight: bold">\</span>
+<span style="color: #BBB">  </span><span style="color: #40A070">2</span>&gt;<span style="color: #BBB"> </span>&gt;<span style="color: #666">(</span>tee<span style="color: #BBB"> </span>-a<span style="color: #BBB"> </span>err.log<span style="color: #BBB"> </span>&gt;&amp;<span style="color: #40A070">2</span><span style="color: #666">)</span><span style="color: #BBB"> </span>|<span style="color: #BBB"> </span>tee<span style="color: #BBB"> </span>-a<span style="color: #BBB"> </span>out.log
+</code></pre></div>
+
+<p>Add: concurrency cap tuned to SSH server capacity, <code>BatchMode=yes</code> to fail fast on auth prompts, <code>ConnectTimeout</code>, structured output with host prefix (<code>parallel --tag</code> or awk-prefix), and retries only for transient failures. For 10k+ hosts, prefer Ansible or SSM — bash is a fine 500-host tool.</p>
+<p><strong>Q9. A log-rotation script with <code>cp + &gt;file</code> loses lines. Why?</strong>
+Between <code>cp</code> and <code>&gt;file</code> (truncate), the app continues writing. Those writes go into the new empty file at wrong offsets, appearing as gaps. Correct approaches:
+1. <strong><code>mv</code> then <code>kill -HUP</code></strong> — the app keeps writing to the old (renamed) file until it reopens on HUP; no data loss.
+2. <strong><code>logrotate copytruncate</code></strong> — tolerated when the app doesn't support HUP, but can lose in-flight writes.</p>
+<p><strong>Q10. A script computes a checksum of its own output and writes both to a pipe, but the checksum is always empty. Why?</strong>
+Because <code>tee</code> and <code>sha256sum</code> run in parallel in separate processes; <code>sha256sum</code> reads from one <code>tee</code> fd while the pipe has already closed in the other, or the order of substitution matters. The correct way is process substitution:</p>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code>cmd<span style="color: #BBB"> </span>|<span style="color: #BBB"> </span>tee<span style="color: #BBB"> </span>&gt;<span style="color: #666">(</span>sha256sum<span style="color: #BBB"> </span>&gt;<span style="color: #BBB"> </span>out.sha<span style="color: #666">)</span><span style="color: #BBB"> </span>&gt;<span style="color: #BBB"> </span>out.dat
+</code></pre></div>
+
+<p><strong>Q11. <code>shellcheck</code> warns about <code>[ "$x" = "foo" ]</code> vs <code>[[ "$x" = "foo" ]]</code>. Why does it matter in production?</strong>
+<code>[</code> is a command; unquoted empty variables cause syntax errors (<code>[ = foo ]</code>). <code>[[</code> is a shell keyword that parses its operands differently — <code>$x</code> can be empty safely, and <code>=~</code> regex is supported. In production, <code>[[ ]]</code> prevents whole classes of injection and empty-var bugs.</p>
+<p><strong>Q12. You need to run a critical maintenance script that survives SSH disconnect. Options?</strong>
+<code>nohup script.sh &gt; out.log 2&gt;&amp;1 &amp;</code> + <code>disown</code> for simple cases. Better: run inside <code>tmux</code>/<code>screen</code> for interactive retention. Best: submit to a job queue (systemd <code>--scope</code>, <code>at</code>, or a proper scheduler). Always write output to a file — SSH-attached stdout dies with the session.</p>
+<p><strong>Q13. A build script is fast on your laptop (SSD) and slow on CI (network FS). Any bash-level fix?</strong>
+Reduce <code>fork/exec</code>: pipe through fewer processes (<code>awk</code> instead of <code>grep | cut | sed</code>). Prefer bash built-ins (parameter expansion) over external tools. Avoid loops that call <code>grep</code>/<code>sed</code> per line — process in one <code>awk</code> pass. Batch filesystem ops (one <code>find ... -exec cmd {} +</code> instead of per-file). Cache dependency installs on persistent volumes.</p>
+<p><strong>Q14. Your script's <code>trap ... EXIT</code> does not fire when the user presses Ctrl-C. Why?</strong>
+Bash runs <code>EXIT</code> traps for the signal only when <code>exit</code> is actually called. If your trap for <code>INT</code> was replaced (or the default is reset to "ignore"), the shell may bypass it. Explicit fix:</p>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code><span style="color: #007020">trap</span><span style="color: #BBB"> </span><span style="color: #4070A0">'rc=$?; cleanup; exit $rc'</span><span style="color: #BBB"> </span>EXIT
+<span style="color: #007020">trap</span><span style="color: #BBB"> </span><span style="color: #4070A0">'exit 130'</span><span style="color: #BBB"> </span>INT<span style="color: #BBB"> </span>TERM
+</code></pre></div>
+
+<p>This guarantees EXIT runs on every termination path.</p>
+<p><strong>Q15. Your script appends to a log concurrently from many instances; lines get interleaved and corrupt. How do you make writes atomic?</strong>
+POSIX guarantees atomicity for single <code>write()</code> calls up to <code>PIPE_BUF</code> (typically 4096 bytes) on pipes/files opened with <code>O_APPEND</code>. In practice: open with <code>&gt;&gt;</code> (append mode), write one line per <code>printf</code> (not multiple partial writes), and keep the line &lt; 4096 bytes. For larger messages or safety, serialize writes with <code>flock</code>:</p>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code><span style="color: #666">{</span><span style="color: #BBB"> </span>flock<span style="color: #BBB"> </span>-x<span style="color: #BBB"> </span><span style="color: #40A070">200</span>;<span style="color: #BBB"> </span><span style="color: #007020">printf</span><span style="color: #BBB"> </span><span style="color: #4070A0">'%s\n'</span><span style="color: #BBB"> </span><span style="color: #4070A0">"</span><span style="color: #BB60D5">$msg</span><span style="color: #4070A0">"</span><span style="color: #BBB"> </span>&gt;&gt;<span style="color: #BBB"> </span><span style="color: #4070A0">"</span><span style="color: #BB60D5">$log</span><span style="color: #4070A0">"</span>;<span style="color: #BBB"> </span><span style="color: #666">}</span><span style="color: #BBB"> </span><span style="color: #40A070">200</span>&gt;&gt;<span style="color: #4070A0">"</span><span style="color: #BB60D5">$log</span><span style="color: #4070A0">.lock"</span>
+</code></pre></div>
+
+<p><strong>Q16. A script's exit code is wrong because of <code>set -e</code> + pipeline. Demonstrate and fix.</strong></p>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code><span style="color: #60A0B0; font-style: italic"># Wrong: when cmd_a fails, pipefail off → script sees $? from tee, often 0.</span>
+cmd_a<span style="color: #BBB"> </span>|<span style="color: #BBB"> </span>tee<span style="color: #BBB"> </span>out.log
+
+<span style="color: #60A0B0; font-style: italic"># Fix:</span>
+<span style="color: #007020">set</span><span style="color: #BBB"> </span>-o<span style="color: #BBB"> </span>pipefail
+cmd_a<span style="color: #BBB"> </span>|<span style="color: #BBB"> </span>tee<span style="color: #BBB"> </span>out.log
+<span style="color: #60A0B0; font-style: italic"># or examine PIPESTATUS: ${PIPESTATUS[0]} is cmd_a's exit, ${PIPESTATUS[1]} is tee's.</span>
+</code></pre></div>
+
+<p><strong>Q17. How do you make a shell script reliably self-update from a Git repo?</strong>
+- <code>cd</code> into the repo, <code>git fetch</code>, <code>git reset --hard origin/main</code>.
+- <code>exec "$0" "$@"</code> to re-execute the updated script in place.
+- Guard with a <code>--updated</code> flag so you don't recurse endlessly.
+- Verify a checksum or signed tag before executing new code.</p>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code><span style="color: #007020; font-weight: bold">if</span><span style="color: #BBB"> </span><span style="color: #666">[[</span><span style="color: #BBB"> </span><span style="color: #4070A0">"</span><span style="color: #70A0D0; font-style: italic">${</span><span style="color: #BB60D5">1</span><span style="color: #007020; font-weight: bold">:-</span><span style="color: #70A0D0; font-style: italic">}</span><span style="color: #4070A0">"</span><span style="color: #BBB"> </span>!<span style="color: #666">=</span><span style="color: #BBB"> </span><span style="color: #4070A0">"--updated"</span><span style="color: #BBB"> </span><span style="color: #666">]]</span>;<span style="color: #BBB"> </span><span style="color: #007020; font-weight: bold">then</span>
+<span style="color: #BBB">  </span>git<span style="color: #BBB"> </span>-C<span style="color: #BBB"> </span><span style="color: #4070A0">"</span><span style="color: #BB60D5">$SCRIPT_DIR</span><span style="color: #4070A0">"</span><span style="color: #BBB"> </span>fetch<span style="color: #BBB"> </span>--quiet
+<span style="color: #BBB">  </span>git<span style="color: #BBB"> </span>-C<span style="color: #BBB"> </span><span style="color: #4070A0">"</span><span style="color: #BB60D5">$SCRIPT_DIR</span><span style="color: #4070A0">"</span><span style="color: #BBB"> </span>reset<span style="color: #BBB"> </span>--hard<span style="color: #BBB"> </span>origin/main<span style="color: #BBB"> </span>--quiet
+<span style="color: #BBB">  </span><span style="color: #007020">exec</span><span style="color: #BBB"> </span><span style="color: #4070A0">"</span><span style="color: #BB60D5">$0</span><span style="color: #4070A0">"</span><span style="color: #BBB"> </span>--updated<span style="color: #BBB"> </span><span style="color: #4070A0">"</span><span style="color: #BB60D5">$@</span><span style="color: #4070A0">"</span>
+<span style="color: #007020; font-weight: bold">fi</span>
+</code></pre></div>
+
+<p><strong>Q18. Your 1000-line monolith script is unmaintainable. What's the refactor playbook?</strong>
+1. Split into functions, one responsibility each.
+2. Extract shared helpers into a <code>lib/</code> sourced file (<code>source "$SCRIPT_DIR/lib/common.sh"</code>).
+3. Centralize config via env vars + <code>${VAR:?}</code> guards at the top.
+4. Add <code>shellcheck</code> and <code>bats</code> tests to CI.
+5. Convert anything with complex data structures to Python/Go — bash is a glue language, not an app framework.</p>
+<p><strong>Q19. You see random corrupted strings when reading from a process using <code>read -r</code>. Cause?</strong>
+The process is emitting bytes with embedded NULs or carriage returns, or using non-newline separators. Use <code>read -rd ''</code> for NUL-terminated streams (<code>find -print0 | while read -rd '' f</code>), or set <code>IFS</code> appropriately.</p>
+<p><strong>Q20. Design a safe, resumable migration script moving 10 TB between buckets with validation.</strong>
+- <strong>Idempotency</strong>: skip files whose checksum already matches destination (<code>aws s3api head-object</code> + ETag or sha256 metadata).
+- <strong>Chunking</strong>: list source in a stable order; shard by key prefix across workers (<code>xargs -P</code> or <code>parallel</code>).
+- <strong>State</strong>: persist "done" keys to a local SQLite/file; on restart, resume by diffing source vs done.
+- <strong>Throttling</strong>: use <code>--cli-read-timeout</code>, retry/backoff; monitor S3 throttling (<code>SlowDown</code> 503s) and reduce concurrency dynamically.
+- <strong>Validation</strong>: at the end, <code>aws s3 ls --recursive</code> both sides, diff counts and sha lists; fail loud if mismatched.
+- <strong>Observability</strong>: emit JSON progress lines to a log aggregator; one line per 10k keys for progress, one per failure.</p>
+<hr>
+<p><strong>End of Module 2.</strong> Reply <strong>"Next"</strong> to continue with Module 3 — Version Control &amp; CI/CD (Git, GitHub Actions, Jenkins).</p></body></html>

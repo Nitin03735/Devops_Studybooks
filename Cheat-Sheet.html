@@ -1,0 +1,220 @@
+<!doctype html><html><head><meta charset='utf-8'><title>Cheat Sheet</title>
+<style>
+  :root { --fg:#1f2328; --muted:#656d76; --accent:#0969da; --code-bg:#f6f8fa; --border:#d0d7de; --heading:#0b1220; }
+  * { box-sizing: border-box; }
+  html, body { margin:0; padding:0; }
+  body {
+    font-family: -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    color: var(--fg); line-height: 1.32; font-size: 8.8pt;
+    padding: 8px 12px 14px 12px;
+  }
+  h1, h2, h3, h4 { color: var(--heading); line-height: 1.15; margin: .4em 0 .2em 0; }
+  h1 { font-size: 15pt; border-bottom: 1px solid var(--border); padding-bottom: 2px; margin-top: 0; }
+  h2 { font-size: 11pt; border-bottom: 1px solid var(--border); padding-bottom: 1px; margin-top: .6em; }
+  h3 { font-size: 10pt; color: var(--accent); margin-top: .5em; }
+  h4 { font-size: 9pt; }
+  p  { margin: .2em 0; }
+  ul, ol { padding-left: 1.1em; margin: .2em 0; }
+  li { margin: 0; }
+  code { font-family: "Cascadia Code", Consolas, monospace; background: var(--code-bg);
+         padding: .05em .25em; border-radius: 3px; font-size: 90%; }
+  pre { background: var(--code-bg); padding: 4px 6px; border-radius: 4px; border: 1px solid var(--border);
+        overflow-x: auto; font-size: 7.6pt; line-height: 1.22; page-break-inside: avoid; margin: .25em 0; }
+  pre code { background: transparent; padding: 0; font-size: inherit; }
+  table { border-collapse: collapse; margin: .2em 0; width: 100%; font-size: 8pt; page-break-inside: avoid; }
+  th, td { border: 1px solid var(--border); padding: 2px 5px; text-align: left; vertical-align: top; }
+  th { background: #f6f8fa; }
+  hr { border: none; border-top: 1px solid var(--border); margin: .5em 0; }
+  @page { size: A4; margin: 8mm 8mm 10mm 8mm; }
+  h1, h2, h3 { page-break-after: avoid; }
+  pre, table { page-break-inside: avoid; }
+  .doc-header { border: 1px solid var(--border); border-radius: 4px;
+                padding: 4px 8px; background: #f8fafc; margin-bottom: 6px; font-size: 9pt; }
+  .two-col { column-count: 2; column-gap: 12px; }
+  .two-col h2, .two-col h3 { break-after: avoid; }
+</style>
+</head><body><div class="doc-header"><div style="font-weight:700;">DevOps Interview Study Book &amp; Fast-Track Runbook</div><div class="meta">File: Cheat-Sheet.md</div></div><h1 id="devops-interview-one-page-fast-track-cheat-sheet">DevOps Interview — One-Page Fast-Track Cheat Sheet</h1>
+<blockquote>
+<p>Interview-day refresher. Every fact below links back to the detailed module. Read the row, recite the rationale.</p>
+</blockquote>
+<hr>
+<h2 id="1-linux-networking">1 · Linux &amp; Networking</h2>
+<p><strong>Processes/signals</strong> · <code>SIGTERM(15)</code> polite, <code>SIGKILL(9)</code> force (can't trap), <code>SIGHUP(1)</code> reload · zombie=parent didn't <code>wait()</code> · orphan reparented to PID 1.
+<strong>Perms</strong> · <code>rwx=421</code> · <code>755</code> bin · <code>644</code> file · <code>SUID 4xxx</code> run-as-owner · <code>SGID</code> dir→inherit gid · <code>+t</code> sticky (/tmp).
+<strong>Capabilities</strong> · <code>setcap cap_net_bind_service=+ep /path</code> → bind :80 without root.
+<strong>TCP states</strong> · <code>TIME_WAIT</code> = client side after close (ok); <code>CLOSE_WAIT</code> piling up = <strong>app leak</strong> (unclosed sockets), not kernel.
+<strong>CIDR</strong> · <code>/24</code>=254 hosts, <code>/16</code>=65k, <code>/28</code>=14 (AWS min). AWS reserves <strong>5 IPs/subnet</strong>.
+<strong>RFC1918</strong> · <code>10/8</code>, <code>172.16/12</code>, <code>192.168/16</code>.
+<strong>DNS order</strong> · <code>/etc/hosts</code> → <code>/etc/nsswitch.conf</code> → <code>/etc/resolv.conf</code>. Lower TTL = fast failover, higher QPS.
+<strong>LB</strong> · L4 (NLB/HAProxy TCP) vs L7 (ALB/Nginx/Envoy) — L7 reads headers. <code>/livez</code> ≠ <code>/readyz</code> (readiness can fail on dep down; liveness must NOT).
+<strong>SG vs NACL</strong> · SG stateful, per-ENI, allow-only. NACL stateless, per-subnet, allow+deny, numbered.
+<strong>CLI</strong> · <code>ss -tulpen</code>, <code>ss -s</code>, <code>lsof -i :PORT</code>, <code>mtr --tcp -P 443</code>, <code>curl -w 'dns=%{time_namelookup} tls=%{time_appconnect} ttfb=%{time_starttransfer}\n'</code>, <code>journalctl -u svc -f</code>.
+<strong>Sysctl must-know</strong> · <code>net.core.somaxconn=65535</code>, <code>net.ipv4.tcp_tw_reuse=1</code>, <code>tcp_syncookies=1</code>.</p>
+<hr>
+<h2 id="2-bash">2 · Bash</h2>
+<p><strong>Strict mode</strong> · <code>set -Eeuo pipefail</code> + <code>IFS=$'\n\t'</code> + <code>umask 027</code>. <code>set -e</code> alone is insufficient (pipelines + conditions suppress).
+<strong>Quoting</strong> · always <code>"$var"</code> and <code>"$@"</code> (not <code>$*</code>). Single quotes = literal; double = expansion.
+<strong>Parameter expansion</strong> · <code>${v:-def}</code> default · <code>${v:?msg}</code> abort · <code>${v##*/}</code> basename · <code>${v%.*}</code> drop ext · <code>${v//old/new}</code> all-replace · <code>${#v}</code> length.
+<strong>Arrays</strong> · <code>arr=(a b c)</code>; <code>"${arr[@]}"</code>; <code>${#arr[@]}</code>; assoc: <code>declare -A m; m[k]=v</code>.
+<strong>Tests</strong> <code>[[ ]]</code> not <code>[ ]</code> · <code>-s</code> non-empty · <code>-z/-n</code> empty/non · <code>=~</code> regex.
+<strong>Idioms</strong> · tmp+cleanup <code>t=$(mktemp -d); trap 'rm -rf "$t"' EXIT</code> · lock <code>exec 9&gt;/var/lock/x; flock -n 9 || exit 0</code> · dep check <code>command -v jq &gt;/dev/null || exit 127</code>.
+<strong>Pitfalls</strong> · <code>cmd | while read</code> runs in subshell → vars don't escape; use <code>while read … done &lt; &lt;(cmd)</code>. Don't iterate <code>for f in $(cat)</code> — use <code>while IFS= read -r line</code>. <code>cp+&gt;file</code> loses rotator writes — use <code>mv</code>+<code>SIGHUP</code>.
+<strong>Exit codes</strong> · 0 ok, 2 misuse, 126 not exec, 127 not found, 128+N signal (130=INT).
+<strong>Retry</strong> · <code>for i in 1..5; sleep $((2**i))</code>.</p>
+<hr>
+<h2 id="3-git-cicd">3 · Git &amp; CI/CD</h2>
+<p><strong>Reset vs revert</strong> · <code>reset</code> rewrites history (private); <code>revert</code> adds inverse commit (public).
+<strong>Rebase on shared branch? No.</strong> <code>--force-with-lease</code> not <code>--force</code>.
+<strong>Rescue</strong> · <code>git reflog</code>, <code>git fsck --lost-found</code>, <code>git bisect</code>.
+<strong>Branching</strong> · trunk-based + feature flags = modern default; GitFlow for versioned releases only.
+<strong>CI invariants</strong> · build once→promote; pin actions/libs by SHA; <strong>OIDC → cloud creds, no stored keys</strong>; <code>concurrency:{group,cancel-in-progress:true}</code> on PR runs; <code>-lockfile=readonly</code> in CI.
+<strong>GitHub Actions perms</strong> · <code>permissions: { contents: read, id-token: write }</code> for OIDC.
+<strong>Secret safety</strong> · <code>pull_request</code> from forks = no secrets (correct); <code>pull_request_target</code> runs on base context, careful.
+<strong>Jenkins</strong> · Declarative over Scripted; <code>agent none</code> + per-stage agent; Shared Library pinned by tag (<code>@Library('x@v3.4.1')</code>); <code>withCredentials</code> masks; <code>options { timeout, disableConcurrentBuilds(abortPrevious: true) }</code>.
+<strong>Rollback</strong> · deploy by immutable SHA/digest → revert = redeploy prior tag. Never <code>:latest</code> in prod.
+<strong>Leaked secret</strong> · <strong>rotate first</strong>, then purge history. Git forks still have it.</p>
+<hr>
+<h2 id="4-containers-kubernetes">4 · Containers &amp; Kubernetes</h2>
+<p><strong>Image cache</strong> · copy lockfile+install deps BEFORE <code>COPY . .</code>. Multi-stage = builder→distroless runtime, <code>USER nonroot</code>, exec-form CMD for signals.
+<strong>Pin image by digest</strong> · <code>image@sha256:...</code> in prod — tags mutate.
+<strong>Probes</strong> · <strong>startupProbe</strong> gates slow boots; <strong>readiness</strong> removes from Service endpoints (don't kill pod); <strong>liveness</strong> restarts pod — DO NOT tie to external deps.
+<strong>Zero-downtime rollout</strong> · <code>maxUnavailable: 0</code>, <code>preStop: sleep 15</code>, <code>terminationGracePeriodSeconds: 45</code>, app traps SIGTERM to finish in-flight; ALB enables retry on 502/504.
+<strong>SecurityContext prod</strong> · <code>runAsNonRoot: true</code>, <code>readOnlyRootFilesystem: true</code>, <code>allowPrivilegeEscalation: false</code>, <code>capabilities.drop: [ALL]</code>, <code>seccompProfile.type: RuntimeDefault</code>.
+<strong>Cloud auth for pods</strong> · EKS <strong>IRSA</strong> / <strong>Pod Identity</strong>; AKS <strong>Workload Identity</strong> — never node-wide keys.
+<strong>Spread</strong> · <code>topologySpreadConstraints</code> on <code>topology.kubernetes.io/zone</code> + PDB <code>minAvailable: 2</code>.
+<strong>Troubleshooting</strong> · <code>Pending</code>→<code>describe</code> (requests/taints/PVC); <code>CrashLoopBackOff</code>→<code>logs --previous</code>; <code>OOMKilled 137</code>→raise limits, set requests=limits (Guaranteed QoS); <code>ImagePullBackOff</code>→secret/tag.
+<strong>HPA formula</strong> · <code>desired = ceil(current * (currentMetric / target))</code>.
+<strong>NetworkPolicy</strong> needs a CNI that enforces it (Calico/Cilium; VPC-CNI alone doesn't).
+<strong>SSA</strong> (<code>--server-side</code>) for field-level ownership between controllers.</p>
+<hr>
+<h2 id="5-terraform-ansible">5 · Terraform &amp; Ansible</h2>
+<p><strong>State</strong> · remote backend MANDATORY: S3+DynamoDB lock (bucket: versioning + MFA delete + KMS). State may contain plaintext secrets.
+<strong>Envs</strong> · dir-per-env &gt; workspaces in prod (separate backend keys, blast radius).
+<strong>Pin</strong> · providers <code>~&gt; 5.50</code>, modules <code>?ref=v1.4.0</code>, commit <code>.terraform.lock.hcl</code>, CI <code>-lockfile=readonly</code>.
+<strong>Lifecycle</strong> · <code>prevent_destroy = true</code> on prod DBs; <code>create_before_destroy = true</code> for zero-downtime replaces; <code>ignore_changes = [tags["X"], replicas]</code>.
+<strong>Refactor</strong> · <code>moved {}</code> + <code>removed { lifecycle { destroy = false } }</code> (TF 1.1+/1.7+) — reviewable in PR.
+<strong>CI</strong> · plan on PR with reviewer gate, apply the EXACT saved plan on main, OIDC role per env.
+<strong>Drift</strong> · scheduled <code>plan -refresh-only</code>; alert non-empty.
+<strong>Ansible</strong> · agentless SSH, idempotent modules, Jinja2, handlers (<code>notify:</code> → runs once at end), Vault (<code>vault_*</code> vars + <code>ansible-vault rekey</code>). Dynamic inv <code>amazon.aws.aws_ec2</code> plugin → group by tags.
+<strong>Shell idempotency</strong> · <code>command:</code> + <code>args.creates:</code> guard.
+<strong>Perf</strong> · <code>forks: 100</code> + <code>pipelining=true</code> + fact caching + <code>strategy: free</code>.
+<strong>Validate configs</strong> · <code>template: validate: /usr/sbin/sshd -t -f %s</code> so bad config never replaces working one.</p>
+<hr>
+<h2 id="6-cloud-aws-azure">6 · Cloud (AWS &amp; Azure)</h2>
+<p><strong>AWS ↔ Azure</strong> · VPC↔VNet · IAM↔Entra ID · SG↔NSG(NIC) · NACL↔NSG(subnet) · ALB↔App Gateway · NLB↔Std LB · CloudFront+WAF↔Front Door+WAF · EKS↔AKS · S3↔Blob · RDS↔Azure SQL · Secrets Manager↔Key Vault · CloudTrail↔Activity Log.
+<strong>IAM eval</strong> · request allowed only if SCP + Resource + Identity + Session + Boundary ALL allow and NO explicit Deny. Implicit deny default.
+<strong>Workload identity</strong> · AWS <strong>IRSA / Pod Identity</strong> (OIDC-federated to IAM); Azure <strong>Workload Identity</strong> (federated UAMI). GitHub→AWS/Azure via WIF — no stored keys.
+<strong>EKS specifics</strong> · VPC CNI = real pod IPs (count in subnet sizing). AWS LB Controller target type <code>ip</code> (not <code>instance</code>) skips kube-proxy. <strong>Karpenter</strong> &gt; Cluster Autoscaler for fast JIT provisioning. <strong>Access Entries</strong> replace <code>aws-auth</code>.
+<strong>AKS specifics</strong> · System vs user node pools; <strong>Azure CNI + Cilium NP</strong>; private API server; Workload Identity default.
+<strong>TGW</strong> for 20+ VPCs (peering non-transitive, 1:1); <strong>Private Endpoint + Private DNS Zone</strong> for Azure PaaS inside VNet.
+<strong>Cost</strong> · Savings Plans/RIs, Spot stateless, Graviton/Arm (~20% cheaper), VPC endpoints to cut NAT$$$ bytes, delete idle LBs/EBS, S3 Intelligent-Tiering.
+<strong>Azure DevOps</strong> · Prefer WIF service connection; Variable Group linked to Key Vault; Environment approvals; <code>strategy: canary { increments: [10,50,100] }</code>.</p>
+<hr>
+<h2 id="7-gitops-argo-cd">7 · GitOps (Argo CD)</h2>
+<p><strong>4 principles</strong> · Declarative · Versioned · Pulled · Continuously reconciled. Git = system of record.
+<strong>Core CRDs</strong> · Application · ApplicationSet (list/git/cluster/matrix/scm generators) · AppProject (tenant boundary: repos, destinations, resources, RBAC, <code>signatureKeys</code>).
+<strong>Sync options</strong> · <code>automated.prune</code> · <code>selfHeal</code> · <code>ServerSideApply=true</code> · <code>ApplyOutOfSyncOnly=true</code> · <code>PruneLast=true</code> · <code>ignoreDifferences</code> for HPA-managed fields.
+<strong>Sync waves</strong> · -10 CRDs · -5 NS/RBAC/Secrets · 0 workloads · 10 PostSync tests. <strong>PreSync hook = DB migration Job</strong> before Deployment.
+<strong>Secrets</strong> · ESO &gt; Sealed Secrets &gt; SOPS. Never plain Secrets in Git. Rotation = external store; file-mounted Secrets refresh in ~1min.
+<strong>Rollback</strong> · <code>git revert</code> (preferred) or <code>argocd app rollback</code> (codify back in Git).
+<strong>Progressive delivery</strong> · Argo Rollouts canary with <code>AnalysisTemplate</code> querying Prometheus (success rate ≥99.5% + p99&lt;500ms) → auto-abort on fail.
+<strong>Multi-cluster</strong> · ApplicationSet <code>clusters:</code> generator with per-cluster values.
+<strong>Production install</strong> · 2×server, 2×controller (HA since 2.8), 3×Alertmanager, HA Redis, SSO, <code>server.insecure:false</code>, <code>exec.enabled:false</code>, IRSA/Workload Identity on SAs, controller sharding at scale.</p>
+<hr>
+<h2 id="8-sre-prometheus-grafana">8 · SRE, Prometheus, Grafana</h2>
+<p><strong>Vocab</strong> · SLI (measure) · SLO (target, e.g. 99.9%) · SLA (contract, looser than SLO) · Error budget = <code>1-SLO</code> (43.2 min/month at 99.9%) · Toil ≤50% of SRE time.
+<strong>Golden signals</strong> · Latency · Traffic · Errors · Saturation. Methods: RED (services), USE (resources).
+<strong>Metric types</strong> · Counter (↑ only) · Gauge · <strong>Histogram</strong> (bucketed, re-aggregatable — PREFER) · Summary (per-instance quantiles, DON'T sum).
+<strong>PromQL</strong> · <code>rate(http_requests_total{code=~"5.."}[5m])</code> for alerts (smooth) · <code>irate</code> for graphs only · <code>histogram_quantile(0.99, sum by (le,service)(rate(..._bucket[5m])))</code> for p99 · never <code>avg()</code> percentiles.
+<strong>SLO alerts (multi-window multi-burn-rate)</strong> · page @ 14.4× (5m/1h), page @ 6× (30m/6h), ticket @ 3× (2h/1d), ticket @ 1× (6h/3d). Both windows must breach → kills false pos+neg.
+<strong>Silent-failure alert</strong> · <code>absent(up{job="x"})</code> or <code>up==0</code>. Add <strong>DeadMansSwitch</strong> → external heartbeat monitor.
+<strong>HA &amp; long-term</strong> · 2 identical Prom replicas → remote-write → Mimir/Thanos (deduped by <code>external_labels</code>). Local retention short (2h), remote long (13 mo).
+<strong>Cardinality</strong> · never use user-id / raw-path as a label (→ logs/traces). <code>metric_relabel_configs: labeldrop</code>.
+<strong>Correlate</strong> · trace_id in logs + Prometheus <strong>exemplars</strong> + OTel traces → Grafana one-click pivot.
+<strong>Alertmanager</strong> · routing by severity, <code>group_by:[alertname,cluster,service]</code>, <code>inhibit_rules</code> (NodeDown → suppress pod alerts on node), silences for maintenance.
+<strong>Incident playbook</strong> · 1) rollback if recent deploy correlates 2) failover 3) shed load 4) THEN diagnose.</p>
+<hr>
+<h2 id="9-capstone-patterns-reusable-across-any-design">9 · Capstone Patterns (reusable across any design)</h2>
+<ol>
+<li><strong>GitOps everywhere</strong> — one source of truth; recovery = <code>kubectl apply</code> of root app.</li>
+<li><strong>Signed artifacts + admission policy</strong> — cosign + Kyverno verify at deploy.</li>
+<li><strong>SLO-driven alerts with runbook URLs</strong> in annotations.</li>
+<li><strong>OIDC/Workload Identity &gt; static keys</strong> — short-lived creds.</li>
+<li><strong>IaC + Policy-as-Code</strong> at every gate (tfsec/checkov, OPA/Conftest, Kyverno/Gatekeeper).</li>
+<li><strong>Blameless post-mortems with tracked action items</strong>.</li>
+<li><strong>Chaos / DR drills</strong> — "unused DR = broken DR" (monthly game day).
+<strong>Key tradeoffs</strong> · Lambda when it fits (&lt;15m, &lt;10GB, no GPU, no long-lived conns); containers for the rest. Warm-standby DR hits RTO 15/RPO 60 without active-active complexity.</li>
+</ol>
+<hr>
+<h2 id="10-professional-playbook-behavioral-essentials">10 · Professional Playbook (behavioral essentials)</h2>
+<p><strong>STAR</strong> · Situation / Task / Action / Result. ~2 min each. Prepare 6-8 stories hitting: incident led, conflict resolved, disagreed-with-decision, failure, complex-system-simplified, mentored, pushed back, shipped with ambiguity.
+<strong>DORA metrics</strong> · Deploy Frequency · Lead Time · Change Failure Rate · MTTR. Elite = many/day, &lt;1h, 0-15%, &lt;1h.
+<strong>Incident roles</strong> · IC (decides, coordinates — does NOT fix) · Ops Lead · Comms · Scribe · SMEs. Assign in first 5 min.
+<strong>Comms cadence</strong> · Sev 1: every 15 min. Template: Status/Impact/Current/Next/Next-update-at.
+<strong>Post-mortem</strong> · Blameless · 5-Whys · action items with owner+date+Jira · publish to all engineering.
+<strong>On-call hygiene</strong> · ≤2 pages/week/engineer target; weekly noisy-alert review; runbook URL in every alert; follow-the-sun if possible.
+<strong>Growth</strong> · scope + impact + influence &gt; tenure. ADRs for decisions. Brag doc updated monthly. Avoid bus-factor-1 at all costs.
+<strong>Reliability is a feature, not a cost center.</strong> Can you say it in one sentence to a VP, with data to back it?</p>
+<hr>
+<h2 id="memorize-these-numbers">Memorize these numbers</h2>
+<table>
+<thead>
+<tr>
+<th>What</th>
+<th>Value</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>99.9% SLO monthly budget</td>
+<td><strong>43.2 min</strong></td>
+</tr>
+<tr>
+<td>99.99% SLO monthly budget</td>
+<td>4.32 min</td>
+</tr>
+<tr>
+<td>AWS reserved IPs per subnet</td>
+<td><strong>5</strong></td>
+</tr>
+<tr>
+<td><code>TIME_WAIT</code> typical duration</td>
+<td><strong>~60 s (2·MSL)</strong></td>
+</tr>
+<tr>
+<td>CoreDNS default ClusterIP</td>
+<td><code>10.96.0.10</code></td>
+</tr>
+<tr>
+<td>Lambda max exec time / memory</td>
+<td><strong>15 min / 10 GB</strong></td>
+</tr>
+<tr>
+<td>K8s version skew tolerance</td>
+<td><strong>N-2</strong> nodes vs control plane</td>
+</tr>
+<tr>
+<td>Trunk-based PR life ideal</td>
+<td><strong>&lt; 1 day</strong></td>
+</tr>
+<tr>
+<td>DORA Elite deploy freq / MTTR</td>
+<td><strong>on-demand / &lt;1 h</strong></td>
+</tr>
+<tr>
+<td>Multi-burn-rate PAGE burn (5m/1h)</td>
+<td><strong>14.4×</strong></td>
+</tr>
+</tbody>
+</table>
+<hr>
+<h2 id="instant-recall-one-liners">Instant-recall one-liners</h2>
+<ul>
+<li><strong>"How do you do zero-downtime deploys?"</strong> → <code>maxUnavailable: 0</code>, <code>preStop sleep</code>, <code>terminationGracePeriodSeconds &gt; preStop + drain</code>, SIGTERM-aware app, LB retry on 502.</li>
+<li><strong>"Why GitOps?"</strong> → one source of truth + continuous reconciliation + no prod creds in CI + rebuildable clusters.</li>
+<li><strong>"How do you alert on SLOs?"</strong> → multi-window multi-burn-rate (14.4× over 5m/1h pages, 3× over 2h/1d tickets).</li>
+<li><strong>"How do you give a pod cloud permissions?"</strong> → IRSA (EKS) / Workload Identity (AKS); OIDC-federated STS; never static keys.</li>
+<li><strong>"How do you ship a change through a regulated pipeline?"</strong> → signed commit → signed artifact → OPA policy → Kyverno admission verify → change ticket gate → canary with metric analysis → audit evidence pack.</li>
+<li><strong>"What's the first thing you do in an incident?"</strong> → assign IC + severity, then STOP THE BLEEDING (rollback / failover / shed) before root-causing.</li>
+<li><strong>"Biggest lesson from DR work?"</strong> → <em>Unused DR is broken DR</em> — drill monthly.</li>
+</ul></body></html>

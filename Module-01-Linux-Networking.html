@@ -1,0 +1,694 @@
+<!doctype html><html><head><meta charset='utf-8'><title>Module 01 Linux Networking</title>
+<style>
+  :root { --fg:#1f2328; --muted:#656d76; --accent:#0969da; --code-bg:#f6f8fa;
+          --border:#d0d7de; --heading:#0b1220; --kbd:#1f2937; }
+  * { box-sizing: border-box; }
+  html, body { margin:0; padding:0; }
+  body {
+    font-family: -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    color: var(--fg); line-height: 1.55; font-size: 11.5pt;
+    padding: 28px 44px 60px 44px;
+  }
+  h1, h2, h3, h4 { color: var(--heading); line-height: 1.25; margin-top: 1.6em; }
+  h1 { font-size: 26pt; border-bottom: 2px solid var(--border); padding-bottom: 8px; margin-top: 0; }
+  h2 { font-size: 18pt; border-bottom: 1px solid var(--border); padding-bottom: 6px; }
+  h3 { font-size: 14pt; }
+  h4 { font-size: 12pt; color: var(--accent); }
+  p  { margin: .6em 0; }
+  a  { color: var(--accent); text-decoration: none; }
+  strong { color: #111; }
+  blockquote {
+    margin: 1em 0; padding: .4em 1em; color: var(--muted);
+    border-left: 4px solid var(--border); background: #f8fafc;
+  }
+  ul, ol { padding-left: 1.4em; }
+  li { margin: .18em 0; }
+  code {
+    font-family: "Cascadia Code", Consolas, "SF Mono", Menlo, monospace;
+    background: var(--code-bg); padding: .12em .35em; border-radius: 4px;
+    font-size: 92%;
+  }
+  pre {
+    background: var(--code-bg); padding: 12px 14px; border-radius: 6px;
+    border: 1px solid var(--border); overflow-x: auto; font-size: 9.5pt; line-height: 1.45;
+    page-break-inside: avoid;
+  }
+  pre code { background: transparent; padding: 0; font-size: inherit; }
+  table {
+    border-collapse: collapse; margin: 1em 0; width: 100%; font-size: 10.5pt;
+    page-break-inside: avoid;
+  }
+  th, td { border: 1px solid var(--border); padding: 6px 10px; text-align: left; vertical-align: top; }
+  th { background: #f6f8fa; }
+  tr:nth-child(2n) td { background: #fbfcfd; }
+  hr { border: none; border-top: 1px solid var(--border); margin: 2em 0; }
+
+  /* Question headings look (bold inline) */
+  p strong:first-child { color: #0b1220; }
+
+  /* Print tweaks */
+  @page { size: A4; margin: 14mm 14mm 16mm 14mm; }
+  h1, h2, h3 { page-break-after: avoid; }
+  pre, table, blockquote { page-break-inside: avoid; }
+
+  /* Title header */
+  .doc-header {
+    border: 1px solid var(--border); border-radius: 8px;
+    padding: 14px 18px; background: linear-gradient(180deg,#f8fafc,#ffffff);
+    margin-bottom: 20px;
+  }
+  .doc-header .meta { color: var(--muted); font-size: 10pt; margin-top: 4px; }
+</style>
+</head><body><div class="doc-header"><div style="font-weight:700;font-size:14pt;">DevOps Interview Study Book &amp; Fast-Track Runbook</div><div class="meta">File: Module-01-Linux-Networking.md</div></div><h1 id="module-1-linux-networking-for-devops">Module 1 — Linux &amp; Networking for DevOps</h1>
+<blockquote>
+<p>Part of the <strong>DevOps Interview Study Book &amp; Fast-Track Runbook</strong>
+Structure: Fast-Track Runbook → Real-World Code Snippets → Tiered Scenario-Based Q&amp;A (Basic / Intermediate / Advanced).</p>
+</blockquote>
+<hr>
+<h2 id="table-of-contents">Table of Contents</h2>
+<ol>
+<li><a href="#1-fast-track-runbook-cheat-sheet">Fast-Track Runbook (Cheat Sheet)</a>
+   - Linux Architecture
+   - Filesystem Hierarchy
+   - Processes &amp; Signals
+   - Permissions Model
+   - Networking Stack
+   - Subnetting (CIDR)
+   - DNS
+   - Load Balancing
+   - Security Groups vs NACLs
+   - Must-Know CLI Commands</li>
+<li><a href="#2-real-world-code-snippets">Real-World Code Snippets</a>
+   - Hardened <code>sshd_config</code>
+   - Production <code>systemd</code> unit
+   - Kernel tuning (<code>sysctl</code>)
+   - <code>nftables</code> firewall
+   - Nginx L7 load balancer
+   - <code>tcpdump</code> triage workflow
+   - <code>systemd-resolved</code> configuration</li>
+<li><a href="#3-tiered-scenario-based-interview-qa">Tiered Scenario-Based Interview Q&amp;A</a>
+   - Basic — Foundational (20)
+   - Intermediate — Implementation, Security &amp; Optimization (20)
+   - Advanced — Troubleshooting &amp; Architecture (20)</li>
+</ol>
+<hr>
+<h2 id="1-fast-track-runbook-cheat-sheet">1. Fast-Track Runbook (Cheat Sheet)</h2>
+<h3 id="linux-architecture-the-60-second-mental-model">Linux Architecture (the 60-second mental model)</h3>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code>User Space  -&gt; shells, daemons (sshd, nginx), app binaries
+   |  (syscalls via glibc)
+Kernel Space -&gt; process scheduler, VFS, network stack, drivers
+   |
+Hardware    -&gt; CPU, RAM, NIC, Disk
+</code></pre></div>
+
+<ul>
+<li><strong>PID 1</strong> = <code>init</code> (systemd on modern distros). Reaps zombies, boots services.</li>
+<li><strong>cgroups v2</strong> = resource limits (CPU, mem, IO) — foundation of containers.</li>
+<li><strong>namespaces</strong> = isolation (pid, net, mnt, uts, ipc, user) — the other foundation of containers.</li>
+<li><strong>Capabilities</strong> = fine-grained root (<code>CAP_NET_BIND_SERVICE</code>, <code>CAP_SYS_ADMIN</code>) — prefer over full root.</li>
+</ul>
+<h3 id="filesystem-hierarchy-what-you-actually-touch">Filesystem Hierarchy (what you actually touch)</h3>
+<table>
+<thead>
+<tr>
+<th>Path</th>
+<th>What lives here</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>/etc</code></td>
+<td>System config (nginx, sshd, systemd units)</td>
+</tr>
+<tr>
+<td><code>/var/log</code></td>
+<td>Logs (<code>/var/log/syslog</code>, <code>/var/log/messages</code>, <code>/var/log/journal</code>)</td>
+</tr>
+<tr>
+<td><code>/proc</code></td>
+<td>Live kernel/process info (<code>/proc/&lt;pid&gt;/status</code>, <code>/proc/net/tcp</code>)</td>
+</tr>
+<tr>
+<td><code>/sys</code></td>
+<td>Kernel-exposed devices and tunables</td>
+</tr>
+<tr>
+<td><code>/opt</code></td>
+<td>Vendor apps</td>
+</tr>
+<tr>
+<td><code>/var/lib/docker</code></td>
+<td>Container storage</td>
+</tr>
+<tr>
+<td><code>/etc/systemd/system</code></td>
+<td>Custom unit files</td>
+</tr>
+</tbody>
+</table>
+<h3 id="processes-signals">Processes &amp; Signals</h3>
+<ul>
+<li><code>ps -ef</code>, <code>ps auxf</code>, <code>top</code>, <code>htop</code>, <code>pidstat</code>, <code>pgrep</code>, <code>pstree -p</code></li>
+<li>Signals: <code>SIGTERM(15)</code> = polite shutdown, <code>SIGKILL(9)</code> = force kill (cannot be trapped), <code>SIGHUP(1)</code> = reload config.</li>
+<li>Zombie process = child exited, parent didn't <code>wait()</code>. Fix the parent, not the zombie.</li>
+<li>Orphan = parent died; re-parented to PID 1.</li>
+</ul>
+<h3 id="permissions-model">Permissions Model</h3>
+<ul>
+<li><code>rwx</code> for <code>user/group/other</code>. Numeric: <code>r=4, w=2, x=1</code>.</li>
+<li><code>755</code> = owner rwx, others rx. <code>644</code> = owner rw, others r.</li>
+<li><strong>SUID</strong> (<code>chmod 4755</code>) runs as owner (e.g., <code>passwd</code>).</li>
+<li><strong>SGID</strong> on dir → new files inherit group.</li>
+<li><strong>Sticky bit</strong> (<code>chmod +t /tmp</code>) → only owner can delete files.</li>
+<li><strong>ACLs</strong>: <code>setfacl -m u:alice:rw file</code>, <code>getfacl file</code>.</li>
+<li><strong>Linux capabilities</strong>: <code>setcap cap_net_bind_service=+ep /usr/bin/node</code> lets node bind to port 80 without root.</li>
+</ul>
+<h3 id="networking-stack">Networking Stack</h3>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code>Application  (HTTP, gRPC)
+Transport    (TCP, UDP, QUIC)
+Network      (IP, ICMP, routing)
+Link         (Ethernet, ARP, VLAN)
+</code></pre></div>
+
+<ul>
+<li><strong>TCP handshake</strong>: SYN → SYN/ACK → ACK. Teardown: FIN/ACK pairs.</li>
+<li><strong>TCP states to know</strong>: <code>LISTEN</code>, <code>ESTABLISHED</code>, <code>TIME_WAIT</code>, <code>CLOSE_WAIT</code>, <code>FIN_WAIT_2</code>.</li>
+<li><code>TIME_WAIT</code> floods → sender side problem (short-lived clients). Tune <code>net.ipv4.ip_local_port_range</code>, enable <code>tcp_tw_reuse</code>.</li>
+<li><code>CLOSE_WAIT</code> piling up → <strong>your app isn't closing sockets</strong>. Code bug, not kernel.</li>
+</ul>
+<h3 id="subnetting-cidr-memorize-this-table">Subnetting (CIDR) — memorize this table</h3>
+<table>
+<thead>
+<tr>
+<th>CIDR</th>
+<th>Mask</th>
+<th>Hosts (usable)</th>
+<th>Common use</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>/30</td>
+<td>255.255.255.252</td>
+<td>2</td>
+<td>Point-to-point link</td>
+</tr>
+<tr>
+<td>/29</td>
+<td>255.255.255.248</td>
+<td>6</td>
+<td>Small mgmt subnet</td>
+</tr>
+<tr>
+<td>/28</td>
+<td>255.255.255.240</td>
+<td>14</td>
+<td>AWS min subnet</td>
+</tr>
+<tr>
+<td>/24</td>
+<td>255.255.255.0</td>
+<td>254</td>
+<td>LAN</td>
+</tr>
+<tr>
+<td>/16</td>
+<td>255.255.0.0</td>
+<td>65,534</td>
+<td>VPC default</td>
+</tr>
+<tr>
+<td>/8</td>
+<td>255.0.0.0</td>
+<td>16M</td>
+<td>RFC1918 10.0.0.0/8</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>Private ranges (RFC1918)</strong>: <code>10.0.0.0/8</code>, <code>172.16.0.0/12</code>, <code>192.168.0.0/16</code>.</li>
+<li>AWS/Azure reserve <strong>5 IPs per subnet</strong> (network, VPC router, DNS, future, broadcast).</li>
+</ul>
+<h3 id="dns-the-resolution-order">DNS — the resolution order</h3>
+<ol>
+<li><code>/etc/hosts</code></li>
+<li><code>/etc/nsswitch.conf</code> → decides order (<code>files dns</code>)</li>
+<li><code>/etc/resolv.conf</code> → nameservers</li>
+<li>On systemd-resolved → <code>resolvectl status</code></li>
+</ol>
+<p>Record types: <strong>A</strong> (IPv4), <strong>AAAA</strong> (IPv6), <strong>CNAME</strong> (alias), <strong>MX</strong> (mail), <strong>TXT</strong> (SPF/DKIM/verification), <strong>NS</strong> (delegation), <strong>SRV</strong> (service).
+TTL = cache lifetime. Low TTL = fast failover, higher QPS to DNS.</p>
+<h3 id="load-balancing">Load Balancing</h3>
+<table>
+<thead>
+<tr>
+<th>Type</th>
+<th>OSI</th>
+<th>Example</th>
+<th>Can see HTTP headers?</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>L4</td>
+<td>4</td>
+<td>AWS NLB, HAProxy TCP, LVS</td>
+<td>No</td>
+</tr>
+<tr>
+<td>L7</td>
+<td>7</td>
+<td>AWS ALB, Nginx, Envoy, Traefik</td>
+<td>Yes</td>
+</tr>
+</tbody>
+</table>
+<p>Algorithms: <strong>round-robin</strong>, <strong>least-conn</strong>, <strong>ip-hash</strong> (sticky), <strong>EWMA</strong>, <strong>weighted</strong>.
+Health checks: shallow (TCP) vs deep (HTTP 200 on <code>/healthz</code>). Always separate <code>/livez</code> vs <code>/readyz</code>.</p>
+<h3 id="security-groups-vs-nacls-cloud">Security Groups vs NACLs (cloud)</h3>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Security Group</th>
+<th>NACL</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Scope</td>
+<td>ENI/instance</td>
+<td>Subnet</td>
+</tr>
+<tr>
+<td>Stateful</td>
+<td>Yes (return traffic auto-allowed)</td>
+<td>No (must allow both directions)</td>
+</tr>
+<tr>
+<td>Rules</td>
+<td>Allow only</td>
+<td>Allow + Deny</td>
+</tr>
+<tr>
+<td>Evaluation</td>
+<td>All rules</td>
+<td>Numbered, first match</td>
+</tr>
+</tbody>
+</table>
+<h3 id="must-know-cli-commands">Must-Know CLI Commands</h3>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code><span style="color: #60A0B0; font-style: italic"># Process / resource</span>
+ps<span style="color: #BBB"> </span>-eo<span style="color: #BBB"> </span>pid,ppid,user,%cpu,%mem,cmd<span style="color: #BBB"> </span>--sort<span style="color: #666">=</span>-%cpu<span style="color: #BBB"> </span>|<span style="color: #BBB"> </span>head
+top<span style="color: #BBB"> </span>-b<span style="color: #BBB"> </span>-n1<span style="color: #BBB"> </span>|<span style="color: #BBB"> </span>head<span style="color: #BBB"> </span>-20
+pidstat<span style="color: #BBB"> </span>-u<span style="color: #BBB"> </span>-p<span style="color: #BBB"> </span>&lt;pid&gt;<span style="color: #BBB"> </span><span style="color: #40A070">1</span>
+lsof<span style="color: #BBB"> </span>-p<span style="color: #BBB"> </span>&lt;pid&gt;<span style="color: #BBB">                   </span><span style="color: #60A0B0; font-style: italic"># open files/sockets</span>
+lsof<span style="color: #BBB"> </span>-i<span style="color: #BBB"> </span>:8080<span style="color: #BBB">                   </span><span style="color: #60A0B0; font-style: italic"># who owns port 8080</span>
+strace<span style="color: #BBB"> </span>-f<span style="color: #BBB"> </span>-p<span style="color: #BBB"> </span>&lt;pid&gt;<span style="color: #BBB"> </span>-e<span style="color: #BBB"> </span><span style="color: #BB60D5">trace</span><span style="color: #666">=</span>network
+
+<span style="color: #60A0B0; font-style: italic"># Disk / IO</span>
+df<span style="color: #BBB"> </span>-hT<span style="color: #BBB">                          </span><span style="color: #60A0B0; font-style: italic"># mounts + fs type</span>
+du<span style="color: #BBB"> </span>-xhd1<span style="color: #BBB"> </span>/var<span style="color: #BBB"> </span>|<span style="color: #BBB"> </span>sort<span style="color: #BBB"> </span>-h
+iostat<span style="color: #BBB"> </span>-xz<span style="color: #BBB"> </span><span style="color: #40A070">1</span>
+iotop<span style="color: #BBB"> </span>-oPa
+
+<span style="color: #60A0B0; font-style: italic"># Memory</span>
+free<span style="color: #BBB"> </span>-h
+vmstat<span style="color: #BBB"> </span><span style="color: #40A070">1</span><span style="color: #BBB"> </span><span style="color: #40A070">5</span>
+cat<span style="color: #BBB"> </span>/proc/meminfo<span style="color: #BBB"> </span>|<span style="color: #BBB"> </span>grep<span style="color: #BBB"> </span>-E<span style="color: #BBB"> </span><span style="color: #4070A0">'MemAvailable|Dirty|Swap'</span>
+
+<span style="color: #60A0B0; font-style: italic"># Network</span>
+ip<span style="color: #BBB"> </span>-br<span style="color: #BBB"> </span>a<span style="color: #BBB">                        </span><span style="color: #60A0B0; font-style: italic"># brief interface list</span>
+ip<span style="color: #BBB"> </span>route
+ss<span style="color: #BBB"> </span>-tulpen<span style="color: #BBB">                      </span><span style="color: #60A0B0; font-style: italic"># sockets (replaces netstat)</span>
+ss<span style="color: #BBB"> </span>-s<span style="color: #BBB">                           </span><span style="color: #60A0B0; font-style: italic"># summary</span>
+ss<span style="color: #BBB"> </span>-ant<span style="color: #BBB"> </span>state<span style="color: #BBB"> </span>time-wait<span style="color: #BBB"> </span>|<span style="color: #BBB"> </span>wc<span style="color: #BBB"> </span>-l
+tcpdump<span style="color: #BBB"> </span>-ni<span style="color: #BBB"> </span>eth0<span style="color: #BBB"> </span><span style="color: #4070A0">'tcp port 443 and host 10.0.0.5'</span><span style="color: #BBB"> </span>-w<span style="color: #BBB"> </span>cap.pcap
+mtr<span style="color: #BBB"> </span>-rwzc<span style="color: #BBB"> </span><span style="color: #40A070">50</span><span style="color: #BBB"> </span>target.com<span style="color: #BBB">         </span><span style="color: #60A0B0; font-style: italic"># better than traceroute</span>
+dig<span style="color: #BBB"> </span>+short<span style="color: #BBB"> </span>api.example.com
+dig<span style="color: #BBB"> </span>@8.8.8.8<span style="color: #BBB"> </span>example.com<span style="color: #BBB"> </span>ANY<span style="color: #BBB"> </span>+noall<span style="color: #BBB"> </span>+answer
+nslookup<span style="color: #BBB"> </span>example.com
+curl<span style="color: #BBB"> </span>-v<span style="color: #BBB"> </span>-o<span style="color: #BBB"> </span>/dev/null<span style="color: #BBB"> </span>-w<span style="color: #BBB"> </span><span style="color: #4070A0">'dns=%{time_namelookup}s conn=%{time_connect}s tls=%{time_appconnect}s ttfb=%{time_starttransfer}s total=%{time_total}s\n'</span><span style="color: #BBB"> </span>https://api.example.com
+
+<span style="color: #60A0B0; font-style: italic"># Systemd / logs</span>
+systemctl<span style="color: #BBB"> </span>status<span style="color: #BBB"> </span>nginx
+systemctl<span style="color: #BBB"> </span>list-units<span style="color: #BBB"> </span>--failed
+journalctl<span style="color: #BBB"> </span>-u<span style="color: #BBB"> </span>nginx<span style="color: #BBB"> </span>-f<span style="color: #BBB"> </span>--since<span style="color: #BBB"> </span><span style="color: #4070A0">"10 min ago"</span>
+journalctl<span style="color: #BBB"> </span>-p<span style="color: #BBB"> </span>err<span style="color: #BBB"> </span>-b<span style="color: #BBB">           </span><span style="color: #60A0B0; font-style: italic"># errors since boot</span>
+
+<span style="color: #60A0B0; font-style: italic"># Users / perms</span>
+id<span style="color: #BBB"> </span>alice
+sudo<span style="color: #BBB"> </span>-l<span style="color: #BBB"> </span>-U<span style="color: #BBB"> </span>alice
+getfacl<span style="color: #BBB"> </span>/data
+</code></pre></div>
+
+<hr>
+<h2 id="2-real-world-code-snippets">2. Real-World Code Snippets</h2>
+<h3 id="hardened-sshd_config-production-ssh">Hardened <code>sshd_config</code> (production SSH)</h3>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code><span style="color: #60A0B0; font-style: italic"># /etc/ssh/sshd_config.d/99-hardening.conf</span>
+<span style="color: #4070A0">Port 22</span>
+<span style="color: #4070A0">Protocol 2</span>
+<span style="color: #4070A0">PermitRootLogin no               # root never logs in directly; use sudo</span>
+<span style="color: #4070A0">PasswordAuthentication no        # keys only; stops 99% of brute force</span>
+<span style="color: #4070A0">PubkeyAuthentication yes</span>
+<span style="color: #4070A0">KbdInteractiveAuthentication no</span>
+<span style="color: #4070A0">ChallengeResponseAuthentication no</span>
+<span style="color: #4070A0">UsePAM yes</span>
+<span style="color: #4070A0">X11Forwarding no                 # no GUI needed on servers</span>
+<span style="color: #4070A0">AllowAgentForwarding no</span>
+<span style="color: #4070A0">AllowTcpForwarding no            # block SSH-as-VPN unless needed</span>
+<span style="color: #4070A0">MaxAuthTries 3                   # throttle guessing</span>
+<span style="color: #4070A0">LoginGraceTime 30</span>
+<span style="color: #4070A0">ClientAliveInterval 300          # kill idle sessions after 10 min</span>
+<span style="color: #4070A0">ClientAliveCountMax 2</span>
+<span style="color: #4070A0">AllowGroups sshusers             # only this group may SSH in</span>
+<span style="color: #4070A0">Banner /etc/issue.net            # legal banner required in many orgs</span>
+</code></pre></div>
+
+<h3 id="production-systemd-unit-for-a-node-service">Production <code>systemd</code> unit for a Node service</h3>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code><span style="color: #60A0B0; font-style: italic"># /etc/systemd/system/orders-api.service</span>
+<span style="color: #007020; font-weight: bold">[Unit]</span>
+<span style="color: #4070A0">Description</span><span style="color: #666">=</span><span style="color: #4070A0">Orders API</span>
+<span style="color: #4070A0">After</span><span style="color: #666">=</span><span style="color: #4070A0">network-online.target</span>
+<span style="color: #4070A0">Wants</span><span style="color: #666">=</span><span style="color: #4070A0">network-online.target</span><span style="color: #BBB">       </span><span style="color: #60A0B0; font-style: italic"># wait for real network, not just "up"</span>
+
+<span style="color: #007020; font-weight: bold">[Service]</span>
+<span style="color: #4070A0">Type</span><span style="color: #666">=</span><span style="color: #4070A0">simple</span>
+<span style="color: #4070A0">User</span><span style="color: #666">=</span><span style="color: #4070A0">orders</span><span style="color: #BBB">                       </span><span style="color: #60A0B0; font-style: italic"># never run app as root</span>
+<span style="color: #4070A0">Group</span><span style="color: #666">=</span><span style="color: #4070A0">orders</span>
+<span style="color: #4070A0">WorkingDirectory</span><span style="color: #666">=</span><span style="color: #4070A0">/opt/orders</span>
+<span style="color: #4070A0">EnvironmentFile</span><span style="color: #666">=</span><span style="color: #4070A0">/etc/orders/env</span><span style="color: #BBB">    </span><span style="color: #60A0B0; font-style: italic"># keep secrets out of unit file</span>
+<span style="color: #4070A0">ExecStart</span><span style="color: #666">=</span><span style="color: #4070A0">/usr/bin/node /opt/orders/server.js</span>
+<span style="color: #4070A0">Restart</span><span style="color: #666">=</span><span style="color: #4070A0">on-failure</span><span style="color: #BBB">                 </span><span style="color: #60A0B0; font-style: italic"># auto-restart on crash, NOT on clean exit</span>
+<span style="color: #4070A0">RestartSec</span><span style="color: #666">=</span><span style="color: #4070A0">5s</span>
+<span style="color: #4070A0">StartLimitBurst</span><span style="color: #666">=</span><span style="color: #4070A0">5</span><span style="color: #BBB">                  </span><span style="color: #60A0B0; font-style: italic"># stop flapping loops</span>
+<span style="color: #4070A0">StartLimitIntervalSec</span><span style="color: #666">=</span><span style="color: #4070A0">60</span>
+
+<span style="color: #60A0B0; font-style: italic"># Hardening</span>
+<span style="color: #4070A0">NoNewPrivileges</span><span style="color: #666">=</span><span style="color: #4070A0">true</span><span style="color: #BBB">               </span><span style="color: #60A0B0; font-style: italic"># block setuid escalation</span>
+<span style="color: #4070A0">PrivateTmp</span><span style="color: #666">=</span><span style="color: #4070A0">true</span><span style="color: #BBB">                    </span><span style="color: #60A0B0; font-style: italic"># isolated /tmp</span>
+<span style="color: #4070A0">ProtectSystem</span><span style="color: #666">=</span><span style="color: #4070A0">strict</span><span style="color: #BBB">               </span><span style="color: #60A0B0; font-style: italic"># /usr, /boot, /etc read-only</span>
+<span style="color: #4070A0">ProtectHome</span><span style="color: #666">=</span><span style="color: #4070A0">true</span>
+<span style="color: #4070A0">ReadWritePaths</span><span style="color: #666">=</span><span style="color: #4070A0">/var/lib/orders /var/log/orders</span>
+<span style="color: #4070A0">CapabilityBoundingSet</span><span style="color: #666">=</span><span style="color: #4070A0">CAP_NET_BIND_SERVICE</span>
+<span style="color: #4070A0">AmbientCapabilities</span><span style="color: #666">=</span><span style="color: #4070A0">CAP_NET_BIND_SERVICE</span><span style="color: #BBB">   </span><span style="color: #60A0B0; font-style: italic"># bind :80 without root</span>
+<span style="color: #4070A0">LimitNOFILE</span><span style="color: #666">=</span><span style="color: #4070A0">65535</span><span style="color: #BBB">                  </span><span style="color: #60A0B0; font-style: italic"># high fd limit for sockets</span>
+
+<span style="color: #007020; font-weight: bold">[Install]</span>
+<span style="color: #4070A0">WantedBy</span><span style="color: #666">=</span><span style="color: #4070A0">multi-user.target</span>
+</code></pre></div>
+
+<h3 id="kernel-tuning-for-a-high-traffic-edge-node">Kernel tuning for a high-traffic edge node</h3>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code># /etc/sysctl.d/99-perf.conf
+# --- TCP ---
+net.core.somaxconn = 65535                   # accept() backlog; default 128 is tiny
+net.ipv4.tcp_max_syn_backlog = 65535         # SYN queue; blocks SYN floods early
+net.ipv4.ip_local_port_range = 1024 65535    # more ephemeral ports -&gt; fewer TIME_WAIT exhaustion
+net.ipv4.tcp_tw_reuse = 1                    # reuse TIME_WAIT sockets for new outgoing conns
+net.ipv4.tcp_fin_timeout = 15
+net.ipv4.tcp_keepalive_time = 300            # detect dead peers faster
+
+# --- Buffers (10GbE+) ---
+net.core.rmem_max = 268435456
+net.core.wmem_max = 268435456
+net.ipv4.tcp_rmem = 4096 87380 134217728
+net.ipv4.tcp_wmem = 4096 65536 134217728
+
+# --- File descriptors ---
+fs.file-max = 2097152
+
+# Apply: sysctl --system
+</code></pre></div>
+
+<h3 id="nftables-firewall-modern-iptables-replacement"><code>nftables</code> firewall (modern iptables replacement)</h3>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code># /etc/nftables.conf
+table inet filter {
+  chain input {
+    type filter hook input priority 0; policy drop;   # default deny
+
+    iif lo accept                                      # loopback
+    ct state established,related accept                # stateful allow for return traffic
+    ct state invalid drop
+
+    icmp type echo-request limit rate 5/second accept  # rate-limited ping
+    ip saddr 10.0.0.0/8 tcp dport 22 accept            # SSH from private only
+    tcp dport { 80, 443 } accept                       # public web
+    log prefix "nft-drop: " flags all limit rate 5/minute
+  }
+  chain forward { type filter hook forward priority 0; policy drop; }
+  chain output  { type filter hook output  priority 0; policy accept; }
+}
+</code></pre></div>
+
+<h3 id="nginx-l7-load-balancer-least-conn-health-checks-tls-termination">Nginx L7 load balancer (least-conn + health checks + TLS termination)</h3>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code><span style="color: #60A0B0; font-style: italic"># /etc/nginx/conf.d/api.conf</span>
+<span style="color: #007020; font-weight: bold">upstream</span><span style="color: #BBB"> </span><span style="color: #4070A0">orders_backend</span><span style="color: #BBB"> </span>{
+<span style="color: #BBB">    </span><span style="color: #007020; font-weight: bold">least_conn</span>;<span style="color: #BBB">                              </span><span style="color: #60A0B0; font-style: italic"># better for long-lived requests than RR</span>
+<span style="color: #BBB">    </span><span style="color: #007020; font-weight: bold">server</span><span style="color: #BBB"> </span>10.0.1.10:<span style="color: #40A070">8080</span><span style="color: #BBB"> </span><span style="color: #4070A0">max_fails=3</span><span style="color: #BBB"> </span><span style="color: #4070A0">fail_timeout=10s</span>;
+<span style="color: #BBB">    </span><span style="color: #007020; font-weight: bold">server</span><span style="color: #BBB"> </span>10.0.1.11:<span style="color: #40A070">8080</span><span style="color: #BBB"> </span><span style="color: #4070A0">max_fails=3</span><span style="color: #BBB"> </span><span style="color: #4070A0">fail_timeout=10s</span>;
+<span style="color: #BBB">    </span><span style="color: #007020; font-weight: bold">server</span><span style="color: #BBB"> </span>10.0.1.12:<span style="color: #40A070">8080</span><span style="color: #BBB"> </span><span style="color: #4070A0">max_fails=3</span><span style="color: #BBB"> </span><span style="color: #4070A0">fail_timeout=10s</span><span style="color: #BBB"> </span><span style="color: #4070A0">backup</span>;<span style="color: #BBB">  </span><span style="color: #60A0B0; font-style: italic"># takes over if primaries fail</span>
+<span style="color: #BBB">    </span><span style="color: #007020; font-weight: bold">keepalive</span><span style="color: #BBB"> </span><span style="color: #40A070">64</span>;<span style="color: #BBB">                            </span><span style="color: #60A0B0; font-style: italic"># reuse upstream conns -&gt; lower latency</span>
+}
+
+<span style="color: #007020; font-weight: bold">server</span><span style="color: #BBB"> </span>{
+<span style="color: #BBB">    </span><span style="color: #007020; font-weight: bold">listen</span><span style="color: #BBB"> </span><span style="color: #40A070">443</span><span style="color: #BBB"> </span><span style="color: #4070A0">ssl</span><span style="color: #BBB"> </span><span style="color: #4070A0">http2</span>;
+<span style="color: #BBB">    </span><span style="color: #007020; font-weight: bold">server_name</span><span style="color: #BBB"> </span><span style="color: #4070A0">api.example.com</span>;
+
+<span style="color: #BBB">    </span><span style="color: #007020; font-weight: bold">ssl_certificate</span><span style="color: #BBB">     </span><span style="color: #4070A0">/etc/ssl/api.crt</span>;
+<span style="color: #BBB">    </span><span style="color: #007020; font-weight: bold">ssl_certificate_key</span><span style="color: #BBB"> </span><span style="color: #4070A0">/etc/ssl/api.key</span>;
+<span style="color: #BBB">    </span><span style="color: #007020; font-weight: bold">ssl_protocols</span><span style="color: #BBB"> </span><span style="color: #4070A0">TLSv1.2</span><span style="color: #BBB"> </span><span style="color: #4070A0">TLSv1.3</span>;<span style="color: #BBB">           </span><span style="color: #60A0B0; font-style: italic"># drop TLSv1.0/1.1 - PCI/CIS requirement</span>
+<span style="color: #BBB">    </span><span style="color: #007020; font-weight: bold">ssl_ciphers</span><span style="color: #BBB"> </span><span style="color: #4070A0">HIGH:!aNULL:!MD5</span>;
+<span style="color: #BBB">    </span><span style="color: #007020; font-weight: bold">add_header</span><span style="color: #BBB"> </span><span style="color: #4070A0">Strict-Transport-Security</span><span style="color: #BBB"> </span><span style="color: #4070A0">"max-age=31536000</span>;<span style="color: #BBB"> </span><span style="color: #007020; font-weight: bold">includeSubDomains"</span><span style="color: #BBB"> </span><span style="color: #4070A0">always</span>;
+
+<span style="color: #BBB">    </span><span style="color: #007020; font-weight: bold">location</span><span style="color: #BBB"> </span><span style="color: #4070A0">/healthz</span><span style="color: #BBB"> </span>{<span style="color: #BBB"> </span><span style="color: #007020; font-weight: bold">return</span><span style="color: #BBB"> </span><span style="color: #40A070">200</span>;<span style="color: #BBB"> </span><span style="color: #007020; font-weight: bold">access_log</span><span style="color: #BBB"> </span><span style="color: #60ADD5">off</span>;<span style="color: #BBB"> </span>}<span style="color: #BBB">   </span><span style="color: #60A0B0; font-style: italic"># LB probe target</span>
+
+<span style="color: #BBB">    </span><span style="color: #007020; font-weight: bold">location</span><span style="color: #BBB"> </span><span style="color: #4070A0">/</span><span style="color: #BBB"> </span>{
+<span style="color: #BBB">        </span><span style="color: #007020; font-weight: bold">proxy_pass</span><span style="color: #BBB"> </span><span style="color: #4070A0">http://orders_backend</span>;
+<span style="color: #BBB">        </span><span style="color: #007020; font-weight: bold">proxy_http_version</span><span style="color: #BBB"> </span><span style="color: #40A070">1</span><span style="color: #4070A0">.1</span>;<span style="color: #BBB">              </span><span style="color: #60A0B0; font-style: italic"># required for keepalive upstream</span>
+<span style="color: #BBB">        </span><span style="color: #007020; font-weight: bold">proxy_set_header</span><span style="color: #BBB"> </span><span style="color: #4070A0">Connection</span><span style="color: #BBB"> </span><span style="color: #4070A0">""</span>;
+<span style="color: #BBB">        </span><span style="color: #007020; font-weight: bold">proxy_set_header</span><span style="color: #BBB"> </span><span style="color: #4070A0">Host</span><span style="color: #BBB">              </span><span style="color: #BB60D5">$host</span>;
+<span style="color: #BBB">        </span><span style="color: #007020; font-weight: bold">proxy_set_header</span><span style="color: #BBB"> </span><span style="color: #4070A0">X-Real-IP</span><span style="color: #BBB">         </span><span style="color: #BB60D5">$remote_addr</span>;
+<span style="color: #BBB">        </span><span style="color: #007020; font-weight: bold">proxy_set_header</span><span style="color: #BBB"> </span><span style="color: #4070A0">X-Forwarded-For</span><span style="color: #BBB">   </span><span style="color: #BB60D5">$proxy_add_x_forwarded_for</span>;
+<span style="color: #BBB">        </span><span style="color: #007020; font-weight: bold">proxy_set_header</span><span style="color: #BBB"> </span><span style="color: #4070A0">X-Forwarded-Proto</span><span style="color: #BBB"> </span><span style="color: #BB60D5">$scheme</span>;
+
+<span style="color: #BBB">        </span><span style="color: #007020; font-weight: bold">proxy_connect_timeout</span><span style="color: #BBB"> </span><span style="color: #4070A0">2s</span>;<span style="color: #BBB">            </span><span style="color: #60A0B0; font-style: italic"># fail fast - the LB should never hang</span>
+<span style="color: #BBB">        </span><span style="color: #007020; font-weight: bold">proxy_read_timeout</span><span style="color: #BBB">    </span><span style="color: #4070A0">30s</span>;
+<span style="color: #BBB">        </span><span style="color: #007020; font-weight: bold">proxy_next_upstream</span><span style="color: #BBB"> </span><span style="color: #4070A0">error</span><span style="color: #BBB"> </span><span style="color: #4070A0">timeout</span><span style="color: #BBB"> </span><span style="color: #4070A0">http_502</span><span style="color: #BBB"> </span><span style="color: #4070A0">http_503</span><span style="color: #BBB"> </span><span style="color: #4070A0">http_504</span>;
+<span style="color: #BBB">    </span>}
+}
+</code></pre></div>
+
+<h3 id="minimal-tcpdump-triage-workflow">Minimal <code>tcpdump</code> triage workflow</h3>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code><span style="color: #60A0B0; font-style: italic"># Capture 60s of HTTPS to a specific backend; rotate at 50MB</span>
+sudo<span style="color: #BBB"> </span>tcpdump<span style="color: #BBB"> </span>-i<span style="color: #BBB"> </span>eth0<span style="color: #BBB"> </span>-s0<span style="color: #BBB"> </span>-C<span style="color: #BBB"> </span><span style="color: #40A070">50</span><span style="color: #BBB"> </span>-W<span style="color: #BBB"> </span><span style="color: #40A070">4</span><span style="color: #BBB"> </span>-w<span style="color: #BBB"> </span>api.pcap<span style="color: #BBB"> </span><span style="color: #4070A0; font-weight: bold">\</span>
+<span style="color: #BBB">  </span><span style="color: #4070A0">'tcp port 443 and host 10.0.1.10'</span>
+
+<span style="color: #60A0B0; font-style: italic"># Only SYNs (connection attempts, useful for suspected SYN flood)</span>
+sudo<span style="color: #BBB"> </span>tcpdump<span style="color: #BBB"> </span>-ni<span style="color: #BBB"> </span>eth0<span style="color: #BBB"> </span><span style="color: #4070A0">'tcp[tcpflags] &amp; tcp-syn != 0 and tcp[tcpflags] &amp; tcp-ack == 0'</span>
+
+<span style="color: #60A0B0; font-style: italic"># Who is RST-ing us? (apps rejecting connections)</span>
+sudo<span style="color: #BBB"> </span>tcpdump<span style="color: #BBB"> </span>-ni<span style="color: #BBB"> </span>eth0<span style="color: #BBB"> </span><span style="color: #4070A0">'tcp[tcpflags] &amp; tcp-rst != 0'</span>
+
+<span style="color: #60A0B0; font-style: italic"># Analyze later: open api.pcap in Wireshark or `tshark -r api.pcap -q -z conv,tcp`</span>
+</code></pre></div>
+
+<h3 id="golden-etcresolvconf-behavior-with-systemd-resolved">Golden <code>/etc/resolv.conf</code> behavior with systemd-resolved</h3>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code># Managed by systemd-resolved -&gt; /run/systemd/resolve/stub-resolv.conf
+nameserver 127.0.0.53
+options edns0 trust-ad
+
+# Real upstreams configured via:
+# /etc/systemd/resolved.conf
+[Resolve]
+DNS=10.0.0.2 1.1.1.1
+FallbackDNS=8.8.8.8
+DNSStubListener=yes
+Cache=yes
+DNSSEC=allow-downgrade
+</code></pre></div>
+
+<hr>
+<h2 id="3-tiered-scenario-based-interview-qa">3. Tiered Scenario-Based Interview Q&amp;A</h2>
+<h3 id="basic-foundational-20-questions">Basic — Foundational (20 Questions)</h3>
+<p><strong>Q1. What is the difference between a process and a thread in Linux?</strong>
+A process has its own address space, file descriptors, and PID. A thread shares memory and FDs with its parent process but has its own stack and <code>TID</code>. Linux implements both via <code>clone()</code> with different flags (<code>CLONE_VM</code>, <code>CLONE_FILES</code> etc.) — to the kernel they are both "tasks".</p>
+<p><strong>Q2. What does <code>chmod 750</code> mean?</strong>
+Owner: <code>rwx</code> (7), group: <code>rx</code> (5), others: no access (0). Common for binaries/scripts restricted to a service user and its group.</p>
+<p><strong>Q3. Difference between <code>&gt;</code> and <code>&gt;&gt;</code>?</strong>
+<code>&gt;</code> overwrites, <code>&gt;&gt;</code> appends. <code>2&gt;&amp;1</code> redirects stderr into stdout; <code>&amp;&gt;</code> is the Bash shortcut for both.</p>
+<p><strong>Q4. What is a symbolic link vs hard link?</strong>
+Symlink = pointer to a path (breaks if target moves). Hard link = another directory entry for the same inode (same file on disk). Hard links can't cross filesystems or link directories.</p>
+<p><strong>Q5. Explain <code>/etc/passwd</code> vs <code>/etc/shadow</code>.</strong>
+<code>/etc/passwd</code> is world-readable, stores username, UID, GID, home, shell. <code>/etc/shadow</code> is root-readable only, stores hashed passwords and aging policy.</p>
+<p><strong>Q6. What does <code>kill -9</code> do and when should you avoid it?</strong>
+Sends <code>SIGKILL</code>; the kernel terminates the process immediately, no cleanup, no signal handlers. Avoid it for databases or stateful apps — you may corrupt data. Prefer <code>SIGTERM</code> (15) first, then <code>SIGKILL</code> as a last resort.</p>
+<p><strong>Q7. What are the OSI layers you deal with most in DevOps?</strong>
+L3 (IP/routing), L4 (TCP/UDP, NLB, SGs), L7 (HTTP, ALB, Nginx, service mesh). L2 (ARP, VLAN) matters on-prem.</p>
+<p><strong>Q8. Public vs private IP?</strong>
+Private IPs (RFC1918: <code>10/8</code>, <code>172.16/12</code>, <code>192.168/16</code>) are non-routable on the internet and used inside VPCs. Public IPs are globally routable, usually provided by the cloud or NAT'd.</p>
+<p><strong>Q9. What is CIDR notation?</strong>
+<code>a.b.c.d/n</code> where <code>n</code> is the number of network bits. <code>/24</code> = 256 addresses (254 usable on-prem, 251 in AWS).</p>
+<p><strong>Q10. Difference between TCP and UDP?</strong>
+TCP: connection-oriented, reliable, ordered, flow-controlled (handshake, retransmits). UDP: connectionless, best-effort, low overhead (DNS, VoIP, QUIC).</p>
+<p><strong>Q11. What does <code>dig</code> do?</strong>
+Queries DNS. <code>dig +short A api.example.com</code> returns just IPs; <code>dig +trace</code> shows the full delegation chain from root.</p>
+<p><strong>Q12. Explain DNS TTL.</strong>
+Time (seconds) a resolver may cache a record. Short TTL = fast failover but higher DNS QPS. For migration: lower TTL 24 hours <strong>before</strong> the cutover.</p>
+<p><strong>Q13. What is <code>/etc/hosts</code> used for?</strong>
+Local static DNS overrides. Checked before DNS by default (per <code>/etc/nsswitch.conf</code>). Useful for dev and emergency rerouting.</p>
+<p><strong>Q14. What is a reverse proxy?</strong>
+A server that accepts client traffic and forwards it to backend servers (Nginx, Envoy, HAProxy). Adds TLS termination, caching, auth, LB, path-based routing.</p>
+<p><strong>Q15. L4 vs L7 load balancer?</strong>
+L4 operates on TCP/UDP (fast, protocol-agnostic, no header inspection). L7 understands HTTP (host/path routing, headers, cookies, WAF).</p>
+<p><strong>Q16. What is NAT?</strong>
+Network Address Translation — rewrites source/destination IPs. SNAT lets private hosts egress with a shared public IP; DNAT (port forwarding) maps a public IP:port to an internal host.</p>
+<p><strong>Q17. How do you check which process owns port 8080?</strong>
+<code>ss -ltnp | grep :8080</code> or <code>lsof -i :8080</code> or <code>fuser 8080/tcp</code>.</p>
+<p><strong>Q18. Difference between <code>systemctl enable</code> and <code>systemctl start</code>?</strong>
+<code>start</code> starts now. <code>enable</code> creates symlinks so it starts on boot. <code>enable --now</code> does both.</p>
+<p><strong>Q19. What is <code>cron</code> syntax?</strong>
+<code>m h dom mon dow cmd</code>. Example <code>*/5 * * * *</code> = every 5 min. <code>0 3 * * 0</code> = 03:00 every Sunday. Prefer systemd timers for new work (better logging, deps).</p>
+<p><strong>Q20. Difference between <code>grep</code>, <code>sed</code>, <code>awk</code>?</strong>
+<code>grep</code> filters lines by pattern. <code>sed</code> edits streams (<code>sed 's/a/b/g'</code>). <code>awk</code> is a full text-processing language with field splitting (<code>awk '{print $2}'</code>).</p>
+<hr>
+<h3 id="intermediate-implementation-security-optimization-20-questions">Intermediate — Implementation, Security &amp; Optimization (20 Questions)</h3>
+<p><strong>Q1. How do you prevent an app from needing root just to bind to port 80?</strong>
+Three options: (1) run behind a reverse proxy; (2) grant the capability: <code>setcap cap_net_bind_service=+ep /usr/bin/node</code>; (3) in systemd set <code>AmbientCapabilities=CAP_NET_BIND_SERVICE</code>. All avoid granting full root.</p>
+<p><strong>Q2. Your server has 50k sockets stuck in <code>CLOSE_WAIT</code>. Is it a kernel or app issue?</strong>
+<strong>App issue.</strong> <code>CLOSE_WAIT</code> means the remote side sent FIN and your app has not called <code>close()</code> on the socket. You have a leak — unclosed connections in your code or pool. Kernel tuning will not fix it.</p>
+<p><strong>Q3. Difference between a stateful and stateless firewall; which is a Security Group?</strong>
+Stateful remembers connection state so return traffic is auto-allowed. SGs are stateful. NACLs are stateless — must allow both directions explicitly.</p>
+<p><strong>Q4. What is the <code>TIME_WAIT</code> state and why does it exist?</strong>
+After a client closes a TCP connection it holds the socket in <code>TIME_WAIT</code> for <code>2*MSL</code> (~60s) so delayed packets from the old connection don't poison a new one with the same 5-tuple. Excessive <code>TIME_WAIT</code> on an outgoing client → increase local port range, enable <code>tcp_tw_reuse</code>, use connection pooling/keepalive.</p>
+<p><strong>Q5. How do you harden SSH on a bastion?</strong>
+Disable password auth, disable root login, keys only, restrict <code>AllowGroups</code>, enable <code>MaxAuthTries 3</code>, use <code>fail2ban</code>/<code>crowdsec</code>, run on non-default port only if combined with other controls, enforce 2FA via PAM, log session recordings with <code>auditd</code> or <code>tlog</code>.</p>
+<p><strong>Q6. Explain how DNS resolution works for <code>api.example.com</code> from a container in EKS.</strong>
+Pod → CoreDNS (ClusterIP <code>10.96.0.10</code>) → CoreDNS checks forward zones → forwards to VPC resolver (<code>.2</code> of the VPC CIDR) → VPC resolver recurses out to public DNS or returns cached. <code>ndots:5</code> in <code>/etc/resolv.conf</code> can cause unnecessary cluster-local lookups — fix via <code>dnsConfig</code> or by using FQDN with trailing dot.</p>
+<p><strong>Q7. What does <code>net.core.somaxconn</code> do and when must you raise it?</strong>
+It's the kernel ceiling for the <code>accept()</code> queue (listen backlog). Default 128–4096 is tiny for high-throughput services (Nginx, Redis). Raise to 65535, and also set the app's <code>listen(backlog)</code> equally — the actual queue is <code>min(app_backlog, somaxconn)</code>.</p>
+<p><strong>Q8. How do you find which process is consuming the most IO?</strong>
+<code>iotop -oPa</code>, <code>pidstat -d 1</code>, and <code>iostat -xz 1</code> to see per-device latency and queue depth. For block-level culprits: <code>biotop</code> / <code>biosnoop</code> from <code>bcc-tools</code>.</p>
+<p><strong>Q9. SSL handshake is slow intermittently. How do you diagnose?</strong>
+<code>curl -w</code> timing breakdown (DNS/conn/TLS/TTFB), <code>openssl s_client -connect host:443 -servername host</code> to inspect certs and cipher, enable <strong>TLS session resumption</strong> / <strong>session tickets</strong>, verify OCSP stapling (<code>ssl_stapling on;</code> in Nginx), check CPU for AES-NI usage (<code>cat /proc/cpuinfo | grep aes</code>), and ensure HTTP/2 is enabled to amortize the handshake.</p>
+<p><strong>Q10. What's the difference between an ALB, NLB, and GLB in AWS?</strong>
+ALB = L7 HTTP/HTTPS, host/path routing, WAF integration. NLB = L4 TCP/UDP, static IP, million+ RPS, preserves client IP. GLB (Gateway LB) = L3 for inserting inline security appliances (firewalls, IDS) transparently.</p>
+<p><strong>Q11. You add a route in a VPC route table but traffic still fails. What do you check?</strong>
+Route table associated with the subnet? SG allows the traffic? NACL allows <strong>both</strong> directions? Target (IGW/NAT/TGW) is healthy? Destination has a return route back to you? NAT GW in a public subnet with IGW route?</p>
+<p><strong>Q12. Why would you use a NAT Gateway vs a NAT Instance?</strong>
+NAT GW is managed (scales to 45 Gbps, HA per-AZ, no patching), ~5x the cost of a NAT Instance but no ops burden. NAT Instance is EC2, patch/HA on you, but cheaper and can be hardened/customized.</p>
+<p><strong>Q13. What is MTU and when does it matter?</strong>
+Maximum Transmission Unit — largest L2 payload (usually 1500 bytes; 9001 jumbo on AWS). Mismatched MTU (e.g., VPN wrapping inside 1500) causes silent "small packets work, large transfers hang". Fix with <code>--mss-clamp</code> or lower MTU on the tunnel.</p>
+<p><strong>Q14. How do you rotate logs without restarting a service?</strong>
+Use <code>logrotate</code> with <code>copytruncate</code> (simple but drops in-flight writes) or <code>postrotate ... /bin/kill -HUP $(cat pidfile)</code> to tell the app to reopen its log file. Nginx/HAProxy both reopen on SIGUSR1/SIGHUP.</p>
+<p><strong>Q15. Explain reverse DNS and when you need it.</strong>
+PTR record maps IP → hostname. Required for mail servers (anti-spam checks) and some corporate compliance. In AWS it's set via <code>aws ec2 modify-address-attribute --domain-name ...</code> for EIPs.</p>
+<p><strong>Q16. How do you make sure an outbound request from EC2 uses a specific source IP?</strong>
+Attach a secondary ENI/EIP and use policy routing (<code>ip rule add from &lt;src&gt; table 100</code>) or bind at the application layer. In containers, use NAT GW or an egress proxy with a known EIP.</p>
+<p><strong>Q17. Difference between forward proxy and reverse proxy?</strong>
+Forward proxy sits in front of clients (egress control, caching, filtering — Squid). Reverse proxy sits in front of servers (ingress — Nginx, ALB).</p>
+<p><strong>Q18. What is a floating / virtual IP and how is it implemented on-prem?</strong>
+A shared IP that can move between hosts for HA. Implemented via Keepalived (VRRP) or Pacemaker. On AWS, equivalent is a secondary private IP reassigned via API, or an NLB with multiple targets.</p>
+<p><strong>Q19. Why is <code>tcp_tw_reuse</code> safer than <code>tcp_tw_recycle</code>?</strong>
+<code>tw_reuse</code> only reuses <code>TIME_WAIT</code> sockets for <strong>new outbound</strong> connections when safe via timestamps — low risk. <code>tw_recycle</code> (removed in kernel 4.12+) broke NAT'd clients because it rejected out-of-order timestamps. Never enable it on anything behind NAT.</p>
+<p><strong>Q20. You run <code>curl</code> and it hangs. Where do you start?</strong>
+<code>curl -v</code> first → is it stuck on DNS, TCP connect, or TLS? Then <code>dig</code>, <code>mtr</code>, <code>openssl s_client</code>, check SG/NACL/route, <code>tcpdump</code> on both ends. Decide: name resolution, reachability, handshake, or application-layer timeout.</p>
+<hr>
+<h3 id="advanced-troubleshooting-architecture-20-questions">Advanced — Troubleshooting &amp; Architecture (20 Questions)</h3>
+<p><strong>Q1. Production alert: Nginx shows spike in 502s. Backend pods are "healthy" in Kubernetes. How do you root-cause?</strong>
+Step-by-step:
+1. <code>kubectl get ep</code> — are pod IPs actually in the service endpoint list?
+2. <code>kubectl describe pod</code> — any recent restarts? OOMKilled?
+3. Check <strong>upstream keepalive</strong>: Nginx reuses a connection to a pod that was gracefully shut down but not yet removed from the service → sends request to closed socket → RST → 502. Fix: set <code>terminationGracePeriodSeconds</code> &gt; <code>keepalive_timeout</code>, add <code>preStop</code> hook with <code>sleep 15</code>.
+4. Check <code>proxy_next_upstream</code> — enable retries on <code>error timeout http_502</code>.
+5. Inspect <code>tcpdump</code> on Nginx to confirm RST vs timeout.
+Most common root cause: <strong>pod rolling update race with LB keepalive</strong>.</p>
+<p><strong>Q2. Kernel on a web node reports <code>nf_conntrack: table full, dropping packet</code>. What happens, and how do you fix it?</strong>
+Conntrack tracks every connection for stateful firewalls. When full, new packets are dropped → spurious resets, latency. Fix:</p>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code>sysctl<span style="color: #BBB"> </span>-w<span style="color: #BBB"> </span>net.netfilter.nf_conntrack_max<span style="color: #666">=</span><span style="color: #40A070">1048576</span>
+sysctl<span style="color: #BBB"> </span>-w<span style="color: #BBB"> </span>net.nf_conntrack_tcp_timeout_time_wait<span style="color: #666">=</span><span style="color: #40A070">30</span>
+</code></pre></div>
+
+<p>Longer-term: offload LB traffic to a stateless path, or run <code>nft</code> with <code>notrack</code> for high-volume health checks.</p>
+<p><strong>Q3. Users in region X report slow API. Pingable, but TTFB is 2s. Walk through the investigation.</strong>
+1. <code>curl -w</code> timing from the affected region — split DNS/conn/TLS/TTFB.
+2. If <strong>TLS high</strong> → cert chain missing an intermediate, or CPU-pinned handshake, or OCSP stapling failing.
+3. If <strong>TTFB high but conn low</strong> → backend latency; check APM traces, DB latency, downstream service calls.
+4. If <strong>conn high</strong> → network path issue; <code>mtr --tcp -P 443</code> to find the hop with loss.
+5. Check regional CDN cache hit rate; cold cache for a new asset will show up as inconsistent TTFB.
+6. Correlate with a deploy — rolling deploys cause intermittent slow responses as new pods warm up (JIT, cache fill, DB conn pool init).</p>
+<p><strong>Q4. Instance CPU is 100% <code>%sys</code> (system). What does this mean and how do you investigate?</strong>
+<code>%sys</code> = CPU inside kernel. Likely causes: heavy syscalls, network interrupt flood, excessive context switches, lock contention.
+- <code>pidstat -w 1</code> — context switches/sec.
+- <code>perf top</code> or <code>perf record -g</code> — hottest kernel functions.
+- <code>cat /proc/interrupts</code> — NIC IRQs on single CPU → enable <strong>RSS/RPS</strong> or <code>irqbalance</code>.
+- <code>dmesg</code> — any <code>softlockup</code> warnings?
+Classic case: single-queue NIC handling 500k pps on one core → enable multi-queue + RPS.</p>
+<p><strong>Q5. The load balancer health check passes, but real traffic fails. Why?</strong>
+Health check is too shallow (<code>GET /</code> returns 200 even when dependencies are down). Build a <code>/readyz</code> that checks DB connectivity, downstream health, and cache. Separate from <code>/livez</code> (just confirms process is alive — must <strong>not</strong> fail if DB is down, otherwise the LB kills all pods during a DB blip).</p>
+<p><strong>Q6. A multi-AZ service suffers correlated outages during one AZ failure. What architectural fixes?</strong>
+Ensure: subnets per AZ, ASG spread across AZs with <code>AZRebalance</code> on, data stores with cross-AZ replication (RDS Multi-AZ, Aurora, EFS), health-checked target groups that eject unhealthy AZ, retry with exponential backoff and <strong>zone-aware load balancing</strong> (<code>topology aware routing</code> in K8s, outlier detection in Envoy). Also test with <strong>chaos engineering</strong> (<code>aws ec2 stop-instances</code>, fault injection).</p>
+<p><strong>Q7. <code>ss -s</code> reports 300k open sockets but your app says 2k active. What is the gap?</strong>
+Mostly <code>TIME_WAIT</code> (from short-lived outbound HTTP), stale <code>CLOSE_WAIT</code> (app bug), or forgotten upstream keepalive pool. Use <code>ss -ant | awk '{print $1}' | sort | uniq -c</code> to break down by state. If <code>TIME_WAIT</code> dominates → enable connection pooling to downstream. If <code>CLOSE_WAIT</code> dominates → heap dump of the app and find the leaked socket owner.</p>
+<p><strong>Q8. You enable DNSSEC and immediately some queries fail. Why?</strong>
+Resolvers that don't support EDNS0 or sit behind firewalls that drop large (&gt;512 byte) UDP responses truncate DNSSEC answers, forcing TCP fallback that the firewall also blocks. Solution: ensure UDP responses up to 4096 bytes are allowed, and TCP/53 is open in both directions on all firewalls between resolver and authoritative servers.</p>
+<p><strong>Q9. A Docker container cannot reach the internet, but the host can. What are the top five causes?</strong>
+1. <code>net.ipv4.ip_forward=0</code> on host → set to 1.
+2. iptables FORWARD chain policy <code>DROP</code> without Docker's rules installed (common after <code>firewalld</code> restart).
+3. DNS inside container pointing to <code>127.0.0.11</code> but no embedded DNS (non-default network).
+4. MTU mismatch (overlay network MTU &gt; host MTU).
+5. SNAT rule missing from the Docker bridge (<code>MASQUERADE</code> in <code>nat POSTROUTING</code>).</p>
+<p>Debug: <code>docker exec ... ip r</code>, <code>docker exec ... cat /etc/resolv.conf</code>, <code>iptables -t nat -L -n -v</code>.</p>
+<p><strong>Q10. You see <code>SYN_RECV</code> piling up on a public-facing server. Interpret and remediate.</strong>
+SYN flood or legitimate spike. The server sent SYN/ACK but never got ACK.
+- Enable <strong>SYN cookies</strong>: <code>sysctl -w net.ipv4.tcp_syncookies=1</code>.
+- Raise <code>tcp_max_syn_backlog</code>.
+- Front with an AWS Shield/ALB that absorbs SYN floods.
+- If legitimate, scale horizontally and tune <code>somaxconn</code>/app backlog.</p>
+<p><strong>Q11. After moving from classic ELB to ALB, 5xx errors from upstream increased. Why could that be?</strong>
+ALB uses <strong>HTTP/1.1 keepalive</strong> to backends; if your backend's <code>keepalive_timeout</code> is shorter than ALB's <code>idle_timeout</code> (default 60s), the backend closes idle conns while ALB tries to reuse them → 502. Fix: set backend keepalive <code>&gt; 60s</code>. Also: ALB expects proper <code>Content-Length</code> or chunked encoding — malformed responses become 502.</p>
+<p><strong>Q12. Inter-service calls intermittently fail with "no route to host" only during deploys. Diagnose.</strong>
+The service's endpoints are updated eventually; during pod termination, iptables/ipvs rules churn. New requests may route to a pod whose network namespace has been torn down, giving ICMP unreachable. Fix: (a) longer <code>terminationGracePeriodSeconds</code>, (b) <code>preStop</code> sleep ≥ 10s, (c) switch kube-proxy to IPVS for faster updates, or use eBPF (Cilium) which tracks endpoint readiness with lower latency.</p>
+<p><strong>Q13. CIDR overlap: two VPCs you want to peer both use <code>10.0.0.0/16</code>. What are your options?</strong>
+Peering requires unique CIDRs. Options:
+1. Renumber one VPC (hard).
+2. Use <strong>PrivateLink</strong> (service-based, not VPC-wide).
+3. Use <strong>Transit Gateway with NAT</strong> in a middle VPC (SNAT masks source CIDR).
+4. <strong>AWS VPC Lattice</strong> or an overlay like Submariner for cross-cluster.</p>
+<p>Lesson: never let dev teams pick overlapping CIDRs — maintain a central IPAM.</p>
+<p><strong>Q14. You need to serve 1M concurrent WebSocket connections on one node. What tuning matters?</strong>
+- <code>ulimit -n 1048576</code>, <code>LimitNOFILE=1048576</code> in systemd.
+- <code>fs.file-max</code>, <code>fs.nr_open</code> raised.
+- <code>net.ipv4.ip_local_port_range</code> widened only matters client-side; server side listens on one port — not port exhaustion.
+- <code>net.core.somaxconn</code> + app backlog.
+- <code>net.ipv4.tcp_mem</code> tuned for high memory per socket.
+- Use <code>SO_REUSEPORT</code> + multiple worker processes (Nginx <code>worker_processes auto; worker_connections 1048576;</code>).
+- Pin workers to CPUs; disable <code>tcp_slow_start_after_idle</code>.</p>
+<p><strong>Q15. You want zero-downtime kernel upgrade. What options exist?</strong>
+<code>kexec</code> for fast reboot, <code>kpatch</code>/<code>kgraft</code>/<code>livepatch</code> for live-patching critical fixes, or simply <strong>cordon-drain-reboot</strong> with LB health checks removing the node — the canonical cloud-native approach.</p>
+<p><strong>Q16. Why might <code>traceroute</code> show <code>* * *</code> for several hops yet the target is reachable?</strong>
+ICMP/UDP time-exceeded responses are rate-limited or blocked at those hops; traffic still passes because the firewall only drops the probe type, not real TCP. Use <code>mtr --tcp -P 443</code> which probes with TCP SYN — many firewalls allow those.</p>
+<p><strong>Q17. Explain how an ALB routes a request end-to-end in an EKS cluster using the AWS LB Controller.</strong>
+1. User → Route53 → ALB DNS.
+2. ALB has target group with <strong>Pod IPs</strong> (IP target type) populated by the LB Controller watching Ingress/Service objects.
+3. ALB terminates TLS, applies listener rules (host/path), forwards over the VPC CNI directly to pod IPs (no NodePort hop).
+4. Pod responds; ALB applies response headers, access-logs to S3.</p>
+<p>Key advantage over <code>type=LoadBalancer</code>: no <code>kube-proxy</code> / iptables hop → lower latency, preserves client IP in <code>X-Forwarded-For</code>.</p>
+<p><strong>Q18. A newly deployed service's packets are getting silently dropped at 1500 bytes over a VPN. Explain and fix.</strong>
+Classic MTU/PMTUD issue. The VPN adds overhead (IPsec: ~56 bytes), effective MTU ~1400. Clients send 1500-byte packets with DF set; routers should return ICMP "fragmentation needed" but many firewalls drop ICMP → black hole. Fixes:
+- Clamp TCP MSS on the tunnel: <code>iptables -I FORWARD -p tcp --tcp-flags SYN,RST SYN -j TCPMSS --clamp-mss-to-pmtu</code>
+- Lower MTU on the tunnel interface: <code>ip link set mtu 1400 dev tun0</code>
+- Allow ICMP type 3 code 4 through firewalls.</p>
+<p><strong>Q19. You see thousands of <code>503</code> from an Istio/Envoy sidecar with <code>UH</code> flag. What does that mean and where do you look?</strong>
+<code>UH</code> = No healthy upstream. Envoy has endpoints but all are marked unhealthy by outlier detection. Check:
+- <code>kubectl get endpointslice</code> — are pods registering?
+- <code>istioctl proxy-config endpoint &lt;pod&gt;</code> — what does Envoy see?
+- Pod readiness probe correctness and timing.
+- Outlier detection thresholds too aggressive (<code>consecutiveErrors: 1</code>) causing self-reinforcing ejection.
+- mTLS mismatch between client and server sidecars (PERMISSIVE vs STRICT).</p>
+<p><strong>Q20. Design a highly available bastion access path for 200 engineers across multiple accounts with full audit.</strong>
+- <strong>SSM Session Manager</strong> instead of raw SSH — no inbound ports, IAM-authenticated, full session logging to S3 + CloudWatch.
+- Or: central <strong>bastion ASG</strong> behind NLB in a shared services account, VPC peering/TGW to workload accounts, hardened AMI (CIS), access via <code>aws-vault</code> + short-lived SSH certs from HashiCorp Vault SSH CA.
+- Centralized SIEM ingestion of session logs; <code>auditd</code> rules for privileged commands; break-glass account separated with hardware MFA.
+- No long-lived keys on disk; rotate via Vault; alert on any direct SSH not sourced from the bastion.</p>
+<hr>
+<p><strong>End of Module 1.</strong> Reply <strong>"Next"</strong> to continue with Module 2 — Shell Scripting (Bash).</p></body></html>

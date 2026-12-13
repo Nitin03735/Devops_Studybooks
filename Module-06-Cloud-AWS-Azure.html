@@ -1,0 +1,942 @@
+<!doctype html><html><head><meta charset='utf-8'><title>Module 06 Cloud AWS Azure</title>
+<style>
+  :root { --fg:#1f2328; --muted:#656d76; --accent:#0969da; --code-bg:#f6f8fa;
+          --border:#d0d7de; --heading:#0b1220; --kbd:#1f2937; }
+  * { box-sizing: border-box; }
+  html, body { margin:0; padding:0; }
+  body {
+    font-family: -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    color: var(--fg); line-height: 1.55; font-size: 11.5pt;
+    padding: 28px 44px 60px 44px;
+  }
+  h1, h2, h3, h4 { color: var(--heading); line-height: 1.25; margin-top: 1.6em; }
+  h1 { font-size: 26pt; border-bottom: 2px solid var(--border); padding-bottom: 8px; margin-top: 0; }
+  h2 { font-size: 18pt; border-bottom: 1px solid var(--border); padding-bottom: 6px; }
+  h3 { font-size: 14pt; }
+  h4 { font-size: 12pt; color: var(--accent); }
+  p  { margin: .6em 0; }
+  a  { color: var(--accent); text-decoration: none; }
+  strong { color: #111; }
+  blockquote {
+    margin: 1em 0; padding: .4em 1em; color: var(--muted);
+    border-left: 4px solid var(--border); background: #f8fafc;
+  }
+  ul, ol { padding-left: 1.4em; }
+  li { margin: .18em 0; }
+  code {
+    font-family: "Cascadia Code", Consolas, "SF Mono", Menlo, monospace;
+    background: var(--code-bg); padding: .12em .35em; border-radius: 4px;
+    font-size: 92%;
+  }
+  pre {
+    background: var(--code-bg); padding: 12px 14px; border-radius: 6px;
+    border: 1px solid var(--border); overflow-x: auto; font-size: 9.5pt; line-height: 1.45;
+    page-break-inside: avoid;
+  }
+  pre code { background: transparent; padding: 0; font-size: inherit; }
+  table {
+    border-collapse: collapse; margin: 1em 0; width: 100%; font-size: 10.5pt;
+    page-break-inside: avoid;
+  }
+  th, td { border: 1px solid var(--border); padding: 6px 10px; text-align: left; vertical-align: top; }
+  th { background: #f6f8fa; }
+  tr:nth-child(2n) td { background: #fbfcfd; }
+  hr { border: none; border-top: 1px solid var(--border); margin: 2em 0; }
+
+  /* Question headings look (bold inline) */
+  p strong:first-child { color: #0b1220; }
+
+  /* Print tweaks */
+  @page { size: A4; margin: 14mm 14mm 16mm 14mm; }
+  h1, h2, h3 { page-break-after: avoid; }
+  pre, table, blockquote { page-break-inside: avoid; }
+
+  /* Title header */
+  .doc-header {
+    border: 1px solid var(--border); border-radius: 8px;
+    padding: 14px 18px; background: linear-gradient(180deg,#f8fafc,#ffffff);
+    margin-bottom: 20px;
+  }
+  .doc-header .meta { color: var(--muted); font-size: 10pt; margin-top: 4px; }
+</style>
+</head><body><div class="doc-header"><div style="font-weight:700;font-size:14pt;">DevOps Interview Study Book &amp; Fast-Track Runbook</div><div class="meta">File: Module-06-Cloud-AWS-Azure.md</div></div><h1 id="module-6-cloud-platforms-aws-azure-azure-devops">Module 6 — Cloud Platforms (AWS &amp; Azure + Azure DevOps)</h1>
+<blockquote>
+<p>Part of the <strong>DevOps Interview Study Book &amp; Fast-Track Runbook</strong>
+Structure: Fast-Track Runbook → Real-World Code Snippets → Tiered Scenario-Based Q&amp;A.</p>
+</blockquote>
+<hr>
+<h2 id="table-of-contents">Table of Contents</h2>
+<ol>
+<li><a href="#1-fast-track-runbook-cheat-sheet">Fast-Track Runbook</a>
+   - AWS vs Azure service map
+   - AWS: Compute, Networking, IAM, Storage, EKS
+   - Azure: Compute, Networking, Identity, Storage, AKS
+   - Azure DevOps: Repos, Pipelines (YAML), Environments, Service Connections</li>
+<li><a href="#2-real-world-code-snippets">Real-World Code Snippets</a>
+   - Least-privilege IAM policy with condition keys
+   - IRSA (EKS Pod ↔ AWS IAM) end-to-end
+   - Cross-account S3 bucket policy
+   - EKS node group (managed) via Terraform
+   - AKS cluster + Workload Identity (Bicep)
+   - Azure DevOps multi-stage YAML pipeline with approvals</li>
+<li><a href="#3-tiered-scenario-based-interview-qa">Tiered Scenario-Based Q&amp;A</a> (20 / 20 / 20)</li>
+</ol>
+<hr>
+<h2 id="1-fast-track-runbook-cheat-sheet">1. Fast-Track Runbook (Cheat Sheet)</h2>
+<h3 id="11-aws-azure-service-map-memorize-this-table">1.1 AWS ↔ Azure service map (memorize this table)</h3>
+<table>
+<thead>
+<tr>
+<th>Concept</th>
+<th>AWS</th>
+<th>Azure</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Account boundary</td>
+<td>AWS Account (in Organizations)</td>
+<td>Subscription (in Management Group)</td>
+</tr>
+<tr>
+<td>Identity (users/groups)</td>
+<td>IAM</td>
+<td>Microsoft Entra ID (AAD)</td>
+</tr>
+<tr>
+<td>Workload identity</td>
+<td>IAM Roles + STS, <strong>IRSA</strong>, <strong>EKS Pod Identity</strong></td>
+<td>Managed Identity, <strong>Workload Identity Federation</strong></td>
+</tr>
+<tr>
+<td>Virtual network</td>
+<td>VPC + Subnets</td>
+<td>VNet + Subnets</td>
+</tr>
+<tr>
+<td>Firewall at subnet</td>
+<td>NACL</td>
+<td>NSG (subnet-bound)</td>
+</tr>
+<tr>
+<td>Firewall at NIC/instance</td>
+<td>Security Group</td>
+<td>NSG (NIC-bound)</td>
+</tr>
+<tr>
+<td>Private connectivity</td>
+<td>PrivateLink, VPC Endpoints</td>
+<td>Private Endpoint, Private Link</td>
+</tr>
+<tr>
+<td>Hub &amp; spoke</td>
+<td>Transit Gateway</td>
+<td>Virtual WAN / VNet Peering</td>
+</tr>
+<tr>
+<td>L4 load balancer</td>
+<td>NLB</td>
+<td>Standard Load Balancer</td>
+</tr>
+<tr>
+<td>L7 load balancer</td>
+<td>ALB</td>
+<td>Application Gateway / Front Door</td>
+</tr>
+<tr>
+<td>CDN + WAF</td>
+<td>CloudFront + AWS WAF</td>
+<td>Azure Front Door + WAF</td>
+</tr>
+<tr>
+<td>DNS</td>
+<td>Route 53</td>
+<td>Azure DNS / Private DNS Zones</td>
+</tr>
+<tr>
+<td>VMs</td>
+<td>EC2 + Auto Scaling Groups (ASG)</td>
+<td>VM + VM Scale Sets (VMSS)</td>
+</tr>
+<tr>
+<td>Serverless functions</td>
+<td>Lambda</td>
+<td>Functions</td>
+</tr>
+<tr>
+<td>Containers (serverless)</td>
+<td>ECS Fargate / App Runner</td>
+<td>Container Apps</td>
+</tr>
+<tr>
+<td>Managed K8s</td>
+<td>EKS</td>
+<td>AKS</td>
+</tr>
+<tr>
+<td>Object storage</td>
+<td>S3</td>
+<td>Blob Storage</td>
+</tr>
+<tr>
+<td>Block storage</td>
+<td>EBS</td>
+<td>Managed Disks</td>
+</tr>
+<tr>
+<td>File share</td>
+<td>EFS / FSx</td>
+<td>Azure Files</td>
+</tr>
+<tr>
+<td>Secrets</td>
+<td>Secrets Manager / SSM Parameter Store</td>
+<td>Key Vault</td>
+</tr>
+<tr>
+<td>Managed SQL</td>
+<td>RDS / Aurora</td>
+<td>Azure SQL / Flexible Server</td>
+</tr>
+<tr>
+<td>Managed NoSQL</td>
+<td>DynamoDB</td>
+<td>Cosmos DB</td>
+</tr>
+<tr>
+<td>Audit log</td>
+<td>CloudTrail</td>
+<td>Activity Log + Azure Monitor</td>
+</tr>
+<tr>
+<td>Resource config/drift</td>
+<td>AWS Config</td>
+<td>Azure Policy / Defender for Cloud</td>
+</tr>
+<tr>
+<td>Cost</td>
+<td>Cost Explorer + Budgets</td>
+<td>Cost Management + Budgets</td>
+</tr>
+<tr>
+<td>CI/CD (native)</td>
+<td>CodePipeline / CodeBuild</td>
+<td>Azure Pipelines (Azure DevOps or GitHub)</td>
+</tr>
+</tbody>
+</table>
+<h3 id="12-aws-the-20-you-use-80-of-the-time">1.2 AWS — the 20% you use 80% of the time</h3>
+<h4 id="compute">Compute</h4>
+<ul>
+<li><strong>EC2</strong> — virtual machines. Launch via Launch Template, scale via <strong>Auto Scaling Group (ASG)</strong> across AZs. Instance Store = ephemeral; EBS = persistent.</li>
+<li><strong>Lambda</strong> — serverless functions (ZIP or container). Cold starts matter; provisioned concurrency if you need low latency. 15 min max exec, 10 GB memory, ephemeral <code>/tmp</code>.</li>
+<li><strong>ECS/Fargate</strong> — serverless containers. Task definition + service + capacity provider.</li>
+<li><strong>EKS</strong> — managed Kubernetes control plane; node groups on EC2/Fargate.</li>
+</ul>
+<h4 id="networking-vpc">Networking (VPC)</h4>
+<ul>
+<li>A VPC is a private IP space (<code>/16</code> is common). Subnets are <strong>AZ-bound</strong> (<code>/24</code> typical).</li>
+<li><strong>Public subnet</strong> = route table has <code>0.0.0.0/0</code> → IGW. <strong>Private subnet</strong> = default route → <strong>NAT Gateway</strong> (per AZ for HA).</li>
+<li><strong>Security Group</strong> = stateful firewall at ENI (default deny; allow-only rules).</li>
+<li><strong>NACL</strong> = stateless firewall at subnet (default allow; explicit deny possible; numbered rules).</li>
+<li><strong>PrivateLink / VPC Endpoints</strong> = reach AWS services (S3, DynamoDB via Gateway endpoint; others via Interface endpoints) <strong>without internet</strong>.</li>
+<li><strong>Transit Gateway (TGW)</strong> = hub-and-spoke for many VPCs + on-prem; no transitive peering needed.</li>
+</ul>
+<h4 id="iam-the-single-most-important-aws-concept">IAM — the single most important AWS concept</h4>
+<ul>
+<li><strong>Principal</strong> (User/Role/Service) + <strong>Policy</strong> (JSON) = permissions.</li>
+<li><strong>Roles &gt; Users</strong> for workloads. Users → humans + MFA. Roles → services, apps, cross-account.</li>
+<li><strong>IAM Role</strong> has a <strong>trust policy</strong> (who can assume) + <strong>permissions policy</strong> (what they can do).</li>
+<li><strong>STS</strong> issues short-lived credentials via <code>AssumeRole</code>, <code>AssumeRoleWithWebIdentity</code> (OIDC, IRSA), <code>AssumeRoleWithSAML</code>.</li>
+<li><strong>Permissions Boundary</strong> = max-permissions ceiling for a principal; an SCP applied to an OU at Organizations is a ceiling across accounts.</li>
+<li><strong>Policy evaluation</strong>: explicit <strong>Deny</strong> &gt; explicit <strong>Allow</strong> &gt; implicit deny; SCP + Boundary + Session policy all must allow.</li>
+</ul>
+<h4 id="storage">Storage</h4>
+<ul>
+<li><strong>S3</strong>: object store, 11 nines durability. Versioning + Lifecycle (transition to IA/Glacier) + Replication (cross-region, cross-account). <strong>Block Public Access</strong> at account level by default now.</li>
+<li><strong>EBS</strong>: block storage attached to one EC2 (except io2 Multi-Attach). gp3 is the default choice (IOPS + throughput decoupled from size).</li>
+<li><strong>EFS / FSx</strong>: shared network file systems.</li>
+<li><strong>Instance Store</strong>: fast local NVMe, lost on stop/terminate.</li>
+</ul>
+<h4 id="eks-specifics">EKS specifics</h4>
+<ul>
+<li>Control plane = managed by AWS; you pay $0.10/h + nodegroup cost.</li>
+<li>Nodes: <strong>Managed Node Groups</strong> (EC2, AWS manages lifecycle), <strong>Fargate profiles</strong> (serverless pods), or <strong>Karpenter</strong> (just-in-time node provisioning, replaces ASG).</li>
+<li>Networking: <strong>AWS VPC CNI</strong> assigns real VPC IPs to pods (no overlay), so pod IPs are routable in the VPC — count them in subnet sizing.</li>
+<li>Access: <strong>aws-auth ConfigMap</strong> mapped IAM → K8s users historically; now prefer <strong>EKS Access Entries</strong> (API-based, auditable).</li>
+<li>Workload identity: <strong>IRSA</strong> (older, OIDC-based SA federation) or <strong>EKS Pod Identity</strong> (newer, agent-based, no OIDC).</li>
+<li>LB: <strong>AWS Load Balancer Controller</strong> provisions ALB/NLB for <code>Ingress</code>/<code>Service type=LoadBalancer</code> targeting pod IPs directly.</li>
+</ul>
+<h3 id="13-azure-the-20-you-use-80-of-the-time">1.3 Azure — the 20% you use 80% of the time</h3>
+<h4 id="compute_1">Compute</h4>
+<ul>
+<li><strong>VM</strong> + <strong>VMSS</strong> (Scale Sets) — equivalent to EC2 + ASG.</li>
+<li><strong>Azure Functions</strong> — serverless (Consumption, Premium, Dedicated plans).</li>
+<li><strong>Container Apps</strong> — serverless containers on managed K8s (KEDA built-in).</li>
+<li><strong>AKS</strong> — managed Kubernetes.</li>
+</ul>
+<h4 id="networking-vnet">Networking (VNet)</h4>
+<ul>
+<li>VNet with subnets; subnets have <strong>service endpoints</strong> (Microsoft backbone) or <strong>Private Endpoints</strong> (private IP in your VNet for a managed service).</li>
+<li><strong>NSG</strong> = stateful firewall (confusingly same name as "network security group"); can attach to subnet <strong>and/or</strong> NIC (NIC rule evaluated last; both must allow).</li>
+<li><strong>Azure Load Balancer</strong> = L4, <strong>Application Gateway</strong> = L7 (+ WAF), <strong>Front Door</strong> = global L7 CDN + WAF.</li>
+<li><strong>Virtual WAN / VNet Peering</strong> = hub-and-spoke. Peering is <strong>not transitive</strong> — use UDRs + Firewall for chaining.</li>
+<li><strong>Azure Firewall</strong> — managed stateful L3-L7 firewall (NAT + filtering).</li>
+</ul>
+<h4 id="identity-microsoft-entra-id">Identity (Microsoft Entra ID)</h4>
+<ul>
+<li><strong>Tenant</strong> (directory) → one per org. <strong>Subscriptions</strong> hosted by a tenant.</li>
+<li><strong>Entra ID</strong> manages users/groups/apps. <strong>App Registrations</strong> = service principal identities.</li>
+<li><strong>Managed Identity</strong> (system-assigned or user-assigned) = Entra identity attached to Azure resources (VM, Function, AKS) — no secret to rotate.</li>
+<li><strong>Workload Identity Federation</strong> = federated OIDC trust (GitHub Actions, AKS pods, external IdPs) → short-lived tokens instead of client secrets.</li>
+<li><strong>RBAC</strong> at scope (Management Group → Subscription → RG → Resource); <strong>Azure Policy</strong> for compliance rules.</li>
+</ul>
+<h4 id="storage_1">Storage</h4>
+<ul>
+<li><strong>Storage Account</strong> is the top-level container of <strong>Blob / File / Queue / Table</strong> services.</li>
+<li><strong>Access tiers</strong> for blobs: Hot, Cool, Cold, Archive. Lifecycle management rules move data automatically.</li>
+<li><strong>Managed Disks</strong>: Standard HDD/SSD, Premium SSD, Ultra, Premium v2 (gp3-like).</li>
+<li><strong>Azure Files</strong> (SMB/NFS shares).</li>
+<li>Access via Storage Account <strong>keys</strong> (avoid), <strong>SAS tokens</strong> (scoped + time-limited), or <strong>AAD (Entra) RBAC</strong> (preferred).</li>
+</ul>
+<h4 id="aks-specifics">AKS specifics</h4>
+<ul>
+<li>Control plane managed (free tier available; paid for SLA).</li>
+<li><strong>System node pool</strong> (runs CoreDNS, metrics-server) + <strong>user node pools</strong> (your workloads). Pool SKU change = replace, not resize.</li>
+<li><strong>Kubenet</strong> vs <strong>Azure CNI</strong> networking — Azure CNI gives pods real VNet IPs (count subnet IPs).</li>
+<li><strong>Workload Identity</strong> (default now) over the older Pod Identity.</li>
+<li><strong>Azure Load Balancer</strong> backs <code>Service type=LoadBalancer</code>; <strong>Application Gateway Ingress Controller (AGIC)</strong> or <strong>Approuting</strong> for L7.</li>
+</ul>
+<h3 id="14-azure-devops-the-quick-map">1.4 Azure DevOps — the quick map</h3>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code>Organization
+  └── Project
+        ├── Repos       (Git — like GitHub Repos)
+        ├── Pipelines   (YAML in repo preferred over Classic UI)
+        │     ├── Agents (Microsoft-hosted or self-hosted pool)
+        │     ├── Variable Groups  (shared vars/secrets, link to Key Vault)
+        │     ├── Service Connections (to Azure, AWS, GitHub, registries)
+        │     └── Environments (Kubernetes/VM targets, approvals, checks)
+        ├── Boards      (work items)
+        ├── Test Plans
+        └── Artifacts   (NuGet/npm/Maven/PyPI feeds)
+</code></pre></div>
+
+<ul>
+<li><strong>YAML pipelines</strong> live in the repo (<code>azure-pipelines.yml</code>), use <code>stages → jobs → steps</code> or <code>deployment</code> jobs targeting Environments.</li>
+<li><strong>Service connections</strong> carry credentials — scope by project; prefer <strong>Workload Identity Federation</strong> (federated service connection) over client secret.</li>
+<li><strong>Environments</strong> enable approvals, branch filters, business-hour windows, invoked REST checks — the same gate concept as GitHub Actions environments.</li>
+</ul>
+<h3 id="15-must-know-aws-cli">1.5 Must-Know AWS CLI</h3>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code>aws<span style="color: #BBB"> </span>configure<span style="color: #BBB"> </span>list<span style="color: #BBB">                                 </span><span style="color: #60A0B0; font-style: italic"># which profile / creds</span>
+aws<span style="color: #BBB"> </span>sts<span style="color: #BBB"> </span>get-caller-identity<span style="color: #BBB">                        </span><span style="color: #60A0B0; font-style: italic"># who am I right now?</span>
+aws<span style="color: #BBB"> </span>ec2<span style="color: #BBB"> </span>describe-instances<span style="color: #BBB"> </span>--filters<span style="color: #BBB"> </span><span style="color: #BB60D5">Name</span><span style="color: #666">=</span>tag:Env,Values<span style="color: #666">=</span>prod<span style="color: #BBB"> </span><span style="color: #4070A0; font-weight: bold">\</span>
+<span style="color: #BBB">   </span>--query<span style="color: #BBB"> </span><span style="color: #4070A0">'Reservations[].Instances[].{Id:InstanceId,IP:PrivateIpAddress,State:State.Name}'</span>
+aws<span style="color: #BBB"> </span>ec2<span style="color: #BBB"> </span>describe-security-groups<span style="color: #BBB"> </span>--group-ids<span style="color: #BBB"> </span>sg-abc
+aws<span style="color: #BBB"> </span>s3<span style="color: #BBB"> </span>ls<span style="color: #BBB"> </span>/<span style="color: #BBB"> </span>cp<span style="color: #BBB"> </span>/<span style="color: #BBB"> </span>sync<span style="color: #BBB"> </span>--sse<span style="color: #BBB"> </span>AES256<span style="color: #BBB"> </span>--exclude<span style="color: #BBB"> </span><span style="color: #4070A0">'*.tmp'</span>
+aws<span style="color: #BBB"> </span>s3api<span style="color: #BBB"> </span>get-bucket-policy<span style="color: #BBB"> </span>--bucket<span style="color: #BBB"> </span>my-bucket
+aws<span style="color: #BBB"> </span>logs<span style="color: #BBB"> </span>tail<span style="color: #BBB"> </span>/aws/lambda/myfn<span style="color: #BBB"> </span>--since<span style="color: #BBB"> </span>10m<span style="color: #BBB"> </span>--follow
+aws<span style="color: #BBB"> </span>iam<span style="color: #BBB"> </span>simulate-principal-policy<span style="color: #BBB"> </span>--policy-source-arn<span style="color: #BBB"> </span>arn:...<span style="color: #BBB"> </span>--action-names<span style="color: #BBB"> </span>s3:GetObject<span style="color: #BBB"> </span>--resource-arns<span style="color: #BBB"> </span>arn:aws:s3:::b/*
+aws<span style="color: #BBB"> </span>eks<span style="color: #BBB"> </span>update-kubeconfig<span style="color: #BBB"> </span>--name<span style="color: #BBB"> </span>prod<span style="color: #BBB"> </span>--region<span style="color: #BBB"> </span>us-east-1
+aws<span style="color: #BBB"> </span>ssm<span style="color: #BBB"> </span>start-session<span style="color: #BBB"> </span>--target<span style="color: #BBB"> </span>i-0123<span style="color: #BBB">                 </span><span style="color: #60A0B0; font-style: italic"># SSH-less shell into EC2</span>
+aws<span style="color: #BBB"> </span>cloudtrail<span style="color: #BBB"> </span>lookup-events<span style="color: #BBB"> </span>--lookup-attributes<span style="color: #BBB"> </span><span style="color: #BB60D5">AttributeKey</span><span style="color: #666">=</span>EventName,AttributeValue<span style="color: #666">=</span>DeleteBucket
+</code></pre></div>
+
+<h3 id="16-must-know-azure-cli">1.6 Must-Know Azure CLI</h3>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code>az<span style="color: #BBB"> </span>login<span style="color: #BBB"> </span>--use-device-code<span style="color: #BBB">                         </span><span style="color: #60A0B0; font-style: italic"># SSO-friendly</span>
+az<span style="color: #BBB"> </span>account<span style="color: #BBB"> </span><span style="color: #007020">set</span><span style="color: #BBB"> </span>--subscription<span style="color: #BBB"> </span><span style="color: #4070A0">"&lt;sub-id&gt;"</span>
+az<span style="color: #BBB"> </span>account<span style="color: #BBB"> </span>show
+az<span style="color: #BBB"> </span>group<span style="color: #BBB"> </span>list<span style="color: #BBB"> </span>-o<span style="color: #BBB"> </span>table
+az<span style="color: #BBB"> </span>vm<span style="color: #BBB"> </span>list<span style="color: #BBB"> </span>-g<span style="color: #BBB"> </span>rg-prod<span style="color: #BBB"> </span>-o<span style="color: #BBB"> </span>table
+az<span style="color: #BBB"> </span>aks<span style="color: #BBB"> </span>get-credentials<span style="color: #BBB"> </span>-g<span style="color: #BBB"> </span>rg-prod<span style="color: #BBB"> </span>-n<span style="color: #BBB"> </span>aks-prod
+az<span style="color: #BBB"> </span>network<span style="color: #BBB"> </span>nsg<span style="color: #BBB"> </span>rule<span style="color: #BBB"> </span>list<span style="color: #BBB"> </span>-g<span style="color: #BBB"> </span>rg<span style="color: #BBB"> </span>--nsg-name<span style="color: #BBB"> </span>nsg-web<span style="color: #BBB"> </span>-o<span style="color: #BBB"> </span>table
+az<span style="color: #BBB"> </span>keyvault<span style="color: #BBB"> </span>secret<span style="color: #BBB"> </span>show<span style="color: #BBB"> </span>--vault-name<span style="color: #BBB"> </span>kv-prod<span style="color: #BBB"> </span>--name<span style="color: #BBB"> </span>db-pw
+az<span style="color: #BBB"> </span>monitor<span style="color: #BBB"> </span>activity-log<span style="color: #BBB"> </span>list<span style="color: #BBB"> </span>--start-time<span style="color: #BBB"> </span><span style="color: #40A070">2026</span>-01-01<span style="color: #BBB"> </span>-g<span style="color: #BBB"> </span>rg<span style="color: #BBB"> </span>--max-events<span style="color: #BBB"> </span><span style="color: #40A070">50</span>
+az<span style="color: #BBB"> </span>deployment<span style="color: #BBB"> </span>group<span style="color: #BBB"> </span>what-if<span style="color: #BBB"> </span>-g<span style="color: #BBB"> </span>rg<span style="color: #BBB"> </span>-f<span style="color: #BBB"> </span>main.bicep<span style="color: #BBB">    </span><span style="color: #60A0B0; font-style: italic"># dry-run (like `terraform plan`)</span>
+</code></pre></div>
+
+<hr>
+<h2 id="2-real-world-code-snippets">2. Real-World Code Snippets</h2>
+<h3 id="21-least-privilege-iam-policy-with-condition-keys">2.1 Least-privilege IAM policy with condition keys</h3>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code>{
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">"Version"</span>:<span style="color: #BBB"> </span><span style="color: #4070A0">"2012-10-17"</span>,
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">"Statement"</span>:<span style="color: #BBB"> </span>[
+<span style="color: #BBB">    </span>{
+<span style="color: #BBB">      </span><span style="color: #062873; font-weight: bold">"Sid"</span>:<span style="color: #BBB"> </span><span style="color: #4070A0">"ReadFromApprovedPrefixOnly"</span>,
+<span style="color: #BBB">      </span><span style="color: #062873; font-weight: bold">"Effect"</span>:<span style="color: #BBB"> </span><span style="color: #4070A0">"Allow"</span>,
+<span style="color: #BBB">      </span><span style="color: #062873; font-weight: bold">"Action"</span>:<span style="color: #BBB"> </span>[<span style="color: #4070A0">"s3:GetObject"</span>,<span style="color: #BBB"> </span><span style="color: #4070A0">"s3:ListBucket"</span>],
+<span style="color: #BBB">      </span><span style="color: #062873; font-weight: bold">"Resource"</span>:<span style="color: #BBB"> </span>[
+<span style="color: #BBB">        </span><span style="color: #4070A0">"arn:aws:s3:::acme-reports"</span>,
+<span style="color: #BBB">        </span><span style="color: #4070A0">"arn:aws:s3:::acme-reports/prod/${aws:PrincipalTag/Team}/*"</span>
+<span style="color: #BBB">      </span>],
+<span style="color: #BBB">      </span><span style="color: #062873; font-weight: bold">"Condition"</span>:<span style="color: #BBB"> </span>{
+<span style="color: #BBB">        </span><span style="color: #062873; font-weight: bold">"StringEquals"</span>:<span style="color: #BBB">     </span>{<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">"aws:ResourceAccount"</span>:<span style="color: #BBB"> </span><span style="color: #4070A0">"123456789012"</span><span style="color: #BBB"> </span>},
+<span style="color: #BBB">        </span><span style="color: #062873; font-weight: bold">"StringEqualsIfExists"</span>:<span style="color: #BBB"> </span>{<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">"aws:PrincipalTag/Env"</span>:<span style="color: #BBB"> </span><span style="color: #4070A0">"prod"</span><span style="color: #BBB"> </span>},
+<span style="color: #BBB">        </span><span style="color: #062873; font-weight: bold">"Bool"</span>:<span style="color: #BBB">             </span>{<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">"aws:MultiFactorAuthPresent"</span>:<span style="color: #BBB"> </span><span style="color: #4070A0">"true"</span><span style="color: #BBB"> </span>},
+<span style="color: #BBB">        </span><span style="color: #062873; font-weight: bold">"IpAddressIfExists"</span>:{<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">"aws:SourceIp"</span>:<span style="color: #BBB"> </span>[<span style="color: #4070A0">"10.0.0.0/8"</span>,<span style="color: #BBB"> </span><span style="color: #4070A0">"203.0.113.0/24"</span>]<span style="color: #BBB"> </span>}
+<span style="color: #BBB">      </span>}
+<span style="color: #BBB">    </span>},
+<span style="color: #BBB">    </span>{
+<span style="color: #BBB">      </span><span style="color: #062873; font-weight: bold">"Sid"</span>:<span style="color: #BBB"> </span><span style="color: #4070A0">"DenyUnlessTLS"</span>,
+<span style="color: #BBB">      </span><span style="color: #062873; font-weight: bold">"Effect"</span>:<span style="color: #BBB"> </span><span style="color: #4070A0">"Deny"</span>,
+<span style="color: #BBB">      </span><span style="color: #062873; font-weight: bold">"Action"</span>:<span style="color: #BBB"> </span><span style="color: #4070A0">"s3:*"</span>,
+<span style="color: #BBB">      </span><span style="color: #062873; font-weight: bold">"Resource"</span>:<span style="color: #BBB"> </span>[<span style="color: #4070A0">"arn:aws:s3:::acme-reports"</span>,<span style="color: #BBB"> </span><span style="color: #4070A0">"arn:aws:s3:::acme-reports/*"</span>],
+<span style="color: #BBB">      </span><span style="color: #062873; font-weight: bold">"Condition"</span>:<span style="color: #BBB"> </span>{<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">"Bool"</span>:<span style="color: #BBB"> </span>{<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">"aws:SecureTransport"</span>:<span style="color: #BBB"> </span><span style="color: #4070A0">"false"</span><span style="color: #BBB"> </span>}<span style="color: #BBB"> </span>}
+<span style="color: #BBB">    </span>}
+<span style="color: #BBB">  </span>]
+}
+</code></pre></div>
+
+<p>Why this is production-grade:
+- Resource ARN uses <code>${aws:PrincipalTag/Team}</code> → ABAC: one policy, many teams.
+- <code>aws:ResourceAccount</code> blocks accidental cross-account reads.
+- <code>aws:MultiFactorAuthPresent</code> requires MFA for human sessions.
+- Explicit <code>Deny</code> for non-TLS kills downgrade attacks regardless of overlapping allows.</p>
+<h3 id="22-irsa-eks-pod-aws-permissions-no-stored-keys">2.2 IRSA — EKS pod → AWS permissions, no stored keys</h3>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code><span style="color: #60A0B0; font-style: italic"># 1) OIDC provider for the cluster (one per cluster)</span>
+<span style="color: #007020; font-weight: bold">data</span><span style="color: #BBB"> </span><span style="color: #0E84B5; font-weight: bold">"aws_eks_cluster"</span><span style="color: #BBB"> </span><span style="color: #BB60D5">"this"</span><span style="color: #BBB"> </span>{<span style="color: #BBB"> </span><span style="color: #4070A0">name</span><span style="color: #BBB"> </span><span style="color: #666">=</span><span style="color: #BBB"> </span><span style="color: #4070A0">"prod"</span><span style="color: #BBB"> </span>}
+
+<span style="color: #007020; font-weight: bold">resource</span><span style="color: #BBB"> </span><span style="color: #0E84B5; font-weight: bold">"aws_iam_openid_connect_provider"</span><span style="color: #BBB"> </span><span style="color: #BB60D5">"eks"</span><span style="color: #BBB"> </span>{
+<span style="color: #BBB">  </span><span style="color: #4070A0">url</span><span style="color: #BBB">             </span><span style="color: #666">=</span><span style="color: #BBB"> </span><span style="color: #BB60D5">data.aws_eks_cluster.this.identity[0].oidc[0].issuer</span>
+<span style="color: #BBB">  </span><span style="color: #4070A0">client_id_list</span><span style="color: #BBB">  </span><span style="color: #666">=</span><span style="color: #BBB"> </span>[<span style="color: #4070A0">"sts.amazonaws.com"</span>]
+<span style="color: #BBB">  </span><span style="color: #4070A0">thumbprint_list</span><span style="color: #BBB"> </span><span style="color: #666">=</span><span style="color: #BBB"> </span>[<span style="color: #BB60D5">data.tls_certificate.oidc.certificates[0].sha1_fingerprint</span>]
+}
+
+<span style="color: #60A0B0; font-style: italic"># 2) Role scoped to a specific namespace + service account</span>
+<span style="color: #007020; font-weight: bold">data</span><span style="color: #BBB"> </span><span style="color: #0E84B5; font-weight: bold">"aws_iam_policy_document"</span><span style="color: #BBB"> </span><span style="color: #BB60D5">"trust"</span><span style="color: #BBB"> </span>{
+<span style="color: #BBB">  </span><span style="color: #007020">statement</span><span style="color: #BBB"> </span>{
+<span style="color: #BBB">    </span><span style="color: #4070A0">actions</span><span style="color: #BBB"> </span><span style="color: #666">=</span><span style="color: #BBB"> </span>[<span style="color: #4070A0">"sts:AssumeRoleWithWebIdentity"</span>]
+<span style="color: #BBB">    </span><span style="color: #007020">principals</span><span style="color: #BBB"> </span>{<span style="color: #BBB"> </span><span style="color: #4070A0">type</span><span style="color: #BBB"> </span><span style="color: #666">=</span><span style="color: #BBB"> </span><span style="color: #4070A0">"Federated"</span>,<span style="color: #BBB"> </span><span style="color: #4070A0">identifiers</span><span style="color: #BBB"> </span><span style="color: #666">=</span><span style="color: #BBB"> </span>[<span style="color: #BB60D5">aws_iam_openid_connect_provider.eks.arn</span>]<span style="color: #BBB"> </span>}
+<span style="color: #BBB">    </span><span style="color: #007020">condition</span><span style="color: #BBB"> </span>{
+<span style="color: #BBB">      </span><span style="color: #4070A0">test</span><span style="color: #BBB">     </span><span style="color: #666">=</span><span style="color: #BBB"> </span><span style="color: #4070A0">"StringEquals"</span>
+<span style="color: #BBB">      </span><span style="color: #4070A0">variable</span><span style="color: #BBB"> </span><span style="color: #666">=</span><span style="color: #BBB"> </span><span style="color: #4070A0">"${replace(aws_iam_openid_connect_provider.eks.url, "https://", "")}:sub"</span>
+<span style="color: #BBB">      </span><span style="color: #4070A0">values</span><span style="color: #BBB">   </span><span style="color: #666">=</span><span style="color: #BBB"> </span>[<span style="color: #4070A0">"system:serviceaccount:orders:api"</span>]<span style="color: #60A0B0; font-style: italic">    # exactly this SA</span>
+<span style="color: #BBB">    </span>}
+<span style="color: #BBB">    </span><span style="color: #007020">condition</span><span style="color: #BBB"> </span>{
+<span style="color: #BBB">      </span><span style="color: #4070A0">test</span><span style="color: #BBB">     </span><span style="color: #666">=</span><span style="color: #BBB"> </span><span style="color: #4070A0">"StringEquals"</span>
+<span style="color: #BBB">      </span><span style="color: #4070A0">variable</span><span style="color: #BBB"> </span><span style="color: #666">=</span><span style="color: #BBB"> </span><span style="color: #4070A0">"${replace(aws_iam_openid_connect_provider.eks.url, "https://", "")}:aud"</span>
+<span style="color: #BBB">      </span><span style="color: #4070A0">values</span><span style="color: #BBB">   </span><span style="color: #666">=</span><span style="color: #BBB"> </span>[<span style="color: #4070A0">"sts.amazonaws.com"</span>]
+<span style="color: #BBB">    </span>}
+<span style="color: #BBB">  </span>}
+}
+
+<span style="color: #007020; font-weight: bold">resource</span><span style="color: #BBB"> </span><span style="color: #0E84B5; font-weight: bold">"aws_iam_role"</span><span style="color: #BBB"> </span><span style="color: #BB60D5">"api"</span><span style="color: #BBB"> </span>{
+<span style="color: #BBB">  </span><span style="color: #4070A0">name</span><span style="color: #BBB">               </span><span style="color: #666">=</span><span style="color: #BBB"> </span><span style="color: #4070A0">"orders-api-irsa"</span>
+<span style="color: #BBB">  </span><span style="color: #4070A0">assume_role_policy</span><span style="color: #BBB"> </span><span style="color: #666">=</span><span style="color: #BBB"> </span><span style="color: #BB60D5">data.aws_iam_policy_document.trust.json</span>
+}
+
+<span style="color: #007020; font-weight: bold">resource</span><span style="color: #BBB"> </span><span style="color: #0E84B5; font-weight: bold">"aws_iam_role_policy_attachment"</span><span style="color: #BBB"> </span><span style="color: #BB60D5">"api_s3"</span><span style="color: #BBB"> </span>{
+<span style="color: #BBB">  </span><span style="color: #4070A0">role</span><span style="color: #BBB">       </span><span style="color: #666">=</span><span style="color: #BBB"> </span><span style="color: #BB60D5">aws_iam_role.api.name</span>
+<span style="color: #BBB">  </span><span style="color: #4070A0">policy_arn</span><span style="color: #BBB"> </span><span style="color: #666">=</span><span style="color: #BBB"> </span><span style="color: #BB60D5">aws_iam_policy.read_reports.arn</span>
+}
+</code></pre></div>
+
+<p>Pod side:</p>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code><span style="color: #062873; font-weight: bold">apiVersion</span>:<span style="color: #BBB"> </span>v1
+<span style="color: #062873; font-weight: bold">kind</span>:<span style="color: #BBB"> </span>ServiceAccount
+<span style="color: #062873; font-weight: bold">metadata</span>:
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">name</span>:<span style="color: #BBB"> </span>api
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">namespace</span>:<span style="color: #BBB"> </span>orders
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">annotations</span>:
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">eks.amazonaws.com/role-arn</span>:<span style="color: #BBB"> </span>arn:aws:iam::123456789012:role/orders-api-irsa
+<span style="color: #0E84B5; font-weight: bold">---</span>
+<span style="color: #062873; font-weight: bold">spec</span>:
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">serviceAccountName</span>:<span style="color: #BBB"> </span>api
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">automountServiceAccountToken</span>:<span style="color: #BBB"> </span>true<span style="color: #BBB">      </span><span style="color: #60A0B0; font-style: italic"># IRSA relies on the projected token</span>
+</code></pre></div>
+
+<p>The SDK automatically exchanges the projected token at <code>AWS_WEB_IDENTITY_TOKEN_FILE</code> for STS credentials — short-lived, auto-rotated, no secret stored.</p>
+<h3 id="23-cross-account-s3-bucket-policy">2.3 Cross-account S3 bucket policy</h3>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code>{
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">"Version"</span>:<span style="color: #BBB"> </span><span style="color: #4070A0">"2012-10-17"</span>,
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">"Statement"</span>:<span style="color: #BBB"> </span>[
+<span style="color: #BBB">    </span>{
+<span style="color: #BBB">      </span><span style="color: #062873; font-weight: bold">"Sid"</span>:<span style="color: #BBB"> </span><span style="color: #4070A0">"AllowOtherAccountRead"</span>,
+<span style="color: #BBB">      </span><span style="color: #062873; font-weight: bold">"Effect"</span>:<span style="color: #BBB"> </span><span style="color: #4070A0">"Allow"</span>,
+<span style="color: #BBB">      </span><span style="color: #062873; font-weight: bold">"Principal"</span>:<span style="color: #BBB"> </span>{<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">"AWS"</span>:<span style="color: #BBB"> </span><span style="color: #4070A0">"arn:aws:iam::222233334444:role/data-reader"</span><span style="color: #BBB"> </span>},
+<span style="color: #BBB">      </span><span style="color: #062873; font-weight: bold">"Action"</span>:<span style="color: #BBB"> </span>[<span style="color: #4070A0">"s3:GetObject"</span>,<span style="color: #BBB"> </span><span style="color: #4070A0">"s3:ListBucket"</span>],
+<span style="color: #BBB">      </span><span style="color: #062873; font-weight: bold">"Resource"</span>:<span style="color: #BBB"> </span>[
+<span style="color: #BBB">        </span><span style="color: #4070A0">"arn:aws:s3:::acme-reports"</span>,
+<span style="color: #BBB">        </span><span style="color: #4070A0">"arn:aws:s3:::acme-reports/exports/*"</span>
+<span style="color: #BBB">      </span>],
+<span style="color: #BBB">      </span><span style="color: #062873; font-weight: bold">"Condition"</span>:<span style="color: #BBB"> </span>{
+<span style="color: #BBB">        </span><span style="color: #062873; font-weight: bold">"StringEquals"</span>:<span style="color: #BBB"> </span>{<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">"aws:ResourceAccount"</span>:<span style="color: #BBB"> </span><span style="color: #4070A0">"123456789012"</span><span style="color: #BBB"> </span>}
+<span style="color: #BBB">      </span>}
+<span style="color: #BBB">    </span>}
+<span style="color: #BBB">  </span>]
+}
+</code></pre></div>
+
+<p>Cross-account access requires <strong>both</strong> sides to allow: bucket policy here, and the other account's IAM role must also grant <code>s3:GetObject</code>.</p>
+<h3 id="24-eks-managed-node-group-terraform">2.4 EKS managed node group (Terraform)</h3>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code><span style="color: #007020; font-weight: bold">resource</span><span style="color: #BBB"> </span><span style="color: #0E84B5; font-weight: bold">"aws_eks_node_group"</span><span style="color: #BBB"> </span><span style="color: #BB60D5">"default"</span><span style="color: #BBB"> </span>{
+<span style="color: #BBB">  </span><span style="color: #4070A0">cluster_name</span><span style="color: #BBB">    </span><span style="color: #666">=</span><span style="color: #BBB"> </span><span style="color: #BB60D5">aws_eks_cluster.prod.name</span>
+<span style="color: #BBB">  </span><span style="color: #4070A0">node_group_name</span><span style="color: #BBB"> </span><span style="color: #666">=</span><span style="color: #BBB"> </span><span style="color: #4070A0">"default"</span>
+<span style="color: #BBB">  </span><span style="color: #4070A0">node_role_arn</span><span style="color: #BBB">   </span><span style="color: #666">=</span><span style="color: #BBB"> </span><span style="color: #BB60D5">aws_iam_role.node.arn</span>
+<span style="color: #BBB">  </span><span style="color: #4070A0">subnet_ids</span><span style="color: #BBB">      </span><span style="color: #666">=</span><span style="color: #BBB"> </span><span style="color: #BB60D5">var.private_subnet_ids</span><span style="color: #60A0B0; font-style: italic">            # NEVER public subnets</span>
+
+<span style="color: #BBB">  </span><span style="color: #007020">scaling_config</span><span style="color: #BBB"> </span>{<span style="color: #BBB"> </span><span style="color: #4070A0">desired_size</span><span style="color: #BBB"> </span><span style="color: #666">=</span><span style="color: #BBB"> </span><span style="color: #40A070">3</span>,<span style="color: #BBB"> </span><span style="color: #4070A0">min_size</span><span style="color: #BBB"> </span><span style="color: #666">=</span><span style="color: #BBB"> </span><span style="color: #40A070">3</span>,<span style="color: #BBB"> </span><span style="color: #4070A0">max_size</span><span style="color: #BBB"> </span><span style="color: #666">=</span><span style="color: #BBB"> </span><span style="color: #40A070">20</span><span style="color: #BBB"> </span>}
+<span style="color: #BBB">  </span><span style="color: #007020">update_config</span><span style="color: #BBB">  </span>{<span style="color: #BBB"> </span><span style="color: #4070A0">max_unavailable_percentage</span><span style="color: #BBB"> </span><span style="color: #666">=</span><span style="color: #BBB"> </span><span style="color: #40A070">25</span><span style="color: #BBB"> </span>}
+
+<span style="color: #BBB">  </span><span style="color: #4070A0">instance_types</span><span style="color: #BBB"> </span><span style="color: #666">=</span><span style="color: #BBB"> </span>[<span style="color: #4070A0">"m6i.large", "m6a.large"</span>]<span style="color: #60A0B0; font-style: italic">         # fallbacks for capacity</span>
+<span style="color: #BBB">  </span><span style="color: #4070A0">capacity_type</span><span style="color: #BBB">  </span><span style="color: #666">=</span><span style="color: #BBB"> </span><span style="color: #4070A0">"ON_DEMAND"</span><span style="color: #60A0B0; font-style: italic">                         # or SPOT</span>
+<span style="color: #BBB">  </span><span style="color: #4070A0">ami_type</span><span style="color: #BBB">       </span><span style="color: #666">=</span><span style="color: #BBB"> </span><span style="color: #4070A0">"AL2023_x86_64_STANDARD"</span>
+<span style="color: #BBB">  </span><span style="color: #4070A0">disk_size</span><span style="color: #BBB">      </span><span style="color: #666">=</span><span style="color: #BBB"> </span><span style="color: #40A070">50</span>
+
+<span style="color: #BBB">  </span><span style="color: #007020">labels</span><span style="color: #BBB"> </span><span style="color: #666">=</span><span style="color: #BBB"> </span>{<span style="color: #BBB"> </span><span style="color: #4070A0">workload</span><span style="color: #BBB"> </span><span style="color: #666">=</span><span style="color: #BBB"> </span><span style="color: #4070A0">"general"</span><span style="color: #BBB"> </span>}
+<span style="color: #BBB">  </span><span style="color: #4070A0">taints</span><span style="color: #BBB"> </span><span style="color: #666">=</span><span style="color: #BBB"> </span>[]<span style="color: #60A0B0; font-style: italic">                                          # add for dedicated pools (GPU, etc.)</span>
+
+<span style="color: #BBB">  </span><span style="color: #007020">lifecycle</span><span style="color: #BBB"> </span>{
+<span style="color: #BBB">    </span><span style="color: #4070A0">create_before_destroy</span><span style="color: #BBB"> </span><span style="color: #666">=</span><span style="color: #BBB"> </span><span style="color: #60ADD5">true</span>
+<span style="color: #BBB">    </span><span style="color: #4070A0">ignore_changes</span><span style="color: #BBB">        </span><span style="color: #666">=</span><span style="color: #BBB"> </span>[<span style="color: #BB60D5">scaling_config[0].desired_size</span>]<span style="color: #60A0B0; font-style: italic">  # let Cluster Autoscaler own it</span>
+<span style="color: #BBB">  </span>}
+}
+</code></pre></div>
+
+<h3 id="25-aks-with-workload-identity-bicep">2.5 AKS with Workload Identity (Bicep)</h3>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code>param name string
+param location string = resourceGroup().location
+param vnetSubnetId string
+
+resource aks 'Microsoft.ContainerService/managedClusters@2024-05-01' = {
+  name: name
+  location: location
+  identity: { type: 'SystemAssigned' }
+  sku: { name: 'Base', tier: 'Standard' }           // SLA-backed control plane
+  properties: {
+    dnsPrefix: name
+    kubernetesVersion: '1.30'
+    networkProfile: {
+      networkPlugin: 'azure'                          // Azure CNI (routable pod IPs)
+      networkPolicy: 'cilium'                         // enforcement + eBPF
+      loadBalancerSku: 'standard'
+    }
+    agentPoolProfiles: [
+      {
+        name: 'system'
+        count: 3
+        mode: 'System'                                // runs CoreDNS, metrics-server
+        vmSize: 'Standard_D4ds_v5'
+        osType: 'Linux'
+        availabilityZones: ['1','2','3']
+        vnetSubnetID: vnetSubnetId
+        enableAutoScaling: true
+        minCount: 3
+        maxCount: 5
+      }
+      {
+        name: 'app'
+        count: 3
+        mode: 'User'
+        vmSize: 'Standard_D8ds_v5'
+        availabilityZones: ['1','2','3']
+        vnetSubnetID: vnetSubnetId
+        enableAutoScaling: true
+        minCount: 3
+        maxCount: 30
+      }
+    ]
+    oidcIssuerProfile:     { enabled: true }          // required for Workload Identity
+    securityProfile: {
+      workloadIdentity:    { enabled: true }
+      imageCleaner:        { enabled: true, intervalHours: 24 }
+      defender:            { securityMonitoring: { enabled: true } }
+    }
+    apiServerAccessProfile: {
+      enablePrivateCluster: true                      // API server private → bastion/jumpbox
+      authorizedIPRanges: []
+    }
+    autoUpgradeProfile: { upgradeChannel: 'patch' }
+  }
+}
+</code></pre></div>
+
+<p>Pod binding to a user-assigned managed identity:</p>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code><span style="color: #062873; font-weight: bold">apiVersion</span>:<span style="color: #BBB"> </span>v1
+<span style="color: #062873; font-weight: bold">kind</span>:<span style="color: #BBB"> </span>ServiceAccount
+<span style="color: #062873; font-weight: bold">metadata</span>:
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">name</span>:<span style="color: #BBB"> </span>api
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">namespace</span>:<span style="color: #BBB"> </span>orders
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">annotations</span>:
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">azure.workload.identity/client-id</span>:<span style="color: #BBB"> </span>&lt;uami-client-id&gt;
+<span style="color: #0E84B5; font-weight: bold">---</span>
+<span style="color: #062873; font-weight: bold">spec</span>:
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">serviceAccountName</span>:<span style="color: #BBB"> </span>api
+<span style="color: #BBB">  </span><span style="color: #60A0B0; font-style: italic"># pods automatically get a projected token via the Workload Identity mutating webhook</span>
+</code></pre></div>
+
+<p>Federation (<code>az identity federated-credential create</code>) binds the UAMI to <code>system:serviceaccount:orders:api</code> — AKS pods receive short-lived Entra tokens, exactly like IRSA.</p>
+<h3 id="26-azure-devops-multi-stage-yaml-pipeline-with-environment-approvals-wif">2.6 Azure DevOps multi-stage YAML pipeline (with environment approvals + WIF)</h3>
+<p><code>azure-pipelines.yml</code>:</p>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code><span style="color: #062873; font-weight: bold">trigger</span>:
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">branches</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> include</span>:<span style="color: #BBB"> </span>[<span style="color: #BBB"> </span><span style="color: #BB60D5">main</span><span style="color: #BBB"> </span>]<span style="color: #BBB"> </span>}
+<span style="color: #062873; font-weight: bold">pr</span>:
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">branches</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> include</span>:<span style="color: #BBB"> </span>[<span style="color: #BBB"> </span><span style="color: #BB60D5">main</span><span style="color: #BBB"> </span>]<span style="color: #BBB"> </span>}
+
+<span style="color: #062873; font-weight: bold">variables</span>:
+<span style="color: #BBB">  </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">group</span>:<span style="color: #BBB"> </span>common-prod<span style="color: #BBB">                     </span><span style="color: #60A0B0; font-style: italic"># vault-backed variable group</span>
+<span style="color: #BBB">  </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">name</span>:<span style="color: #BBB">  </span>imageRepo
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">value</span>:<span style="color: #BBB"> </span>acmeacrprod.azurecr.io/orders-api
+
+<span style="color: #062873; font-weight: bold">stages</span>:
+<span style="color: #60A0B0; font-style: italic"># ------------------- CI -------------------</span>
+-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">stage</span>:<span style="color: #BBB"> </span>Build
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">jobs</span>:
+<span style="color: #BBB">    </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">job</span>:<span style="color: #BBB"> </span>ci
+<span style="color: #BBB">      </span><span style="color: #062873; font-weight: bold">pool</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> vmImage</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">ubuntu-latest</span><span style="color: #BBB"> </span>}
+<span style="color: #BBB">      </span><span style="color: #062873; font-weight: bold">steps</span>:
+<span style="color: #BBB">        </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">checkout</span>:<span style="color: #BBB"> </span>self
+<span style="color: #BBB">          </span><span style="color: #062873; font-weight: bold">fetchDepth</span>:<span style="color: #BBB"> </span>0<span style="color: #BBB">                    </span><span style="color: #60A0B0; font-style: italic"># for release-notes / diffs</span>
+
+<span style="color: #BBB">        </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">task</span>:<span style="color: #BBB"> </span>Cache@2<span style="color: #BBB">                    </span><span style="color: #60A0B0; font-style: italic"># NPM cache keyed on lockfile</span>
+<span style="color: #BBB">          </span><span style="color: #062873; font-weight: bold">inputs</span>:
+<span style="color: #BBB">            </span><span style="color: #062873; font-weight: bold">key</span>:<span style="color: #BBB"> </span><span style="color: #4070A0">'npm</span><span style="color: #BB60D5"> </span><span style="color: #4070A0">|</span><span style="color: #BB60D5"> </span><span style="color: #4070A0">"$(Agent.OS)"</span><span style="color: #BB60D5"> </span><span style="color: #4070A0">|</span><span style="color: #BB60D5"> </span><span style="color: #4070A0">package-lock.json'</span>
+<span style="color: #BBB">            </span><span style="color: #062873; font-weight: bold">path</span>:<span style="color: #BBB"> </span>~/.npm
+<span style="color: #BBB">            </span><span style="color: #062873; font-weight: bold">restoreKeys</span>:<span style="color: #BBB"> </span><span style="color: #4070A0">'npm</span><span style="color: #BB60D5"> </span><span style="color: #4070A0">|</span><span style="color: #BB60D5"> </span><span style="color: #4070A0">"$(Agent.OS)"'</span>
+
+<span style="color: #BBB">        </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">script</span>:<span style="color: #BBB"> </span>npm ci --no-audit --no-fund
+<span style="color: #BBB">        </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">script</span>:<span style="color: #BBB"> </span>npm test -- --ci
+
+<span style="color: #BBB">        </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">task</span>:<span style="color: #BBB"> </span>Docker@2<span style="color: #BBB">                   </span><span style="color: #60A0B0; font-style: italic"># build via BuildKit</span>
+<span style="color: #BBB">          </span><span style="color: #062873; font-weight: bold">inputs</span>:
+<span style="color: #BBB">            </span><span style="color: #062873; font-weight: bold">containerRegistry</span>:<span style="color: #BBB"> </span><span style="color: #4070A0">'acr-prod-wif'</span><span style="color: #BBB">   </span><span style="color: #60A0B0; font-style: italic"># WIF service connection (no secret)</span>
+<span style="color: #BBB">            </span><span style="color: #062873; font-weight: bold">repository</span>:<span style="color: #BBB"> </span><span style="color: #4070A0">'$(imageRepo)'</span>
+<span style="color: #BBB">            </span><span style="color: #062873; font-weight: bold">command</span>:<span style="color: #BBB"> </span>buildAndPush
+<span style="color: #BBB">            </span><span style="color: #062873; font-weight: bold">tags</span>:<span style="color: #BBB"> </span>|
+<span style="color: #BBB">              </span><span style="color: #60ADD5">$(Build.SourceVersion)</span>
+<span style="color: #BBB">              </span><span style="color: #60ADD5">latest</span>
+<span style="color: #BBB">            </span><span style="color: #062873; font-weight: bold">buildArguments</span>:<span style="color: #BBB"> </span>|
+<span style="color: #BBB">              </span><span style="color: #60ADD5">BUILDKIT_INLINE_CACHE=1</span>
+
+<span style="color: #BBB">        </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">task</span>:<span style="color: #BBB"> </span>AzureCLI@2<span style="color: #BBB">                 </span><span style="color: #60A0B0; font-style: italic"># Trivy image scan via Defender for Containers</span>
+<span style="color: #BBB">          </span><span style="color: #062873; font-weight: bold">inputs</span>:
+<span style="color: #BBB">            </span><span style="color: #062873; font-weight: bold">azureSubscription</span>:<span style="color: #BBB"> </span><span style="color: #4070A0">'az-prod-wif'</span>
+<span style="color: #BBB">            </span><span style="color: #062873; font-weight: bold">scriptType</span>:<span style="color: #BBB"> </span>bash
+<span style="color: #BBB">            </span><span style="color: #062873; font-weight: bold">scriptLocation</span>:<span style="color: #BBB"> </span>inlineScript
+<span style="color: #BBB">            </span><span style="color: #062873; font-weight: bold">inlineScript</span>:<span style="color: #BBB"> </span>|
+<span style="color: #BBB">              </span><span style="color: #60ADD5">trivy image --exit-code 1 --severity HIGH,CRITICAL \</span>
+<span style="color: #BBB">                </span><span style="color: #60ADD5">$(imageRepo):$(Build.SourceVersion)</span>
+
+<span style="color: #60A0B0; font-style: italic"># ------------------- Deploy Stage -------------------</span>
+-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">stage</span>:<span style="color: #BBB"> </span>DeployStage
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">dependsOn</span>:<span style="color: #BBB"> </span>Build
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">condition</span>:<span style="color: #BBB"> </span>succeeded()
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">jobs</span>:
+<span style="color: #BBB">    </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">deployment</span>:<span style="color: #BBB"> </span>stage
+<span style="color: #BBB">      </span><span style="color: #062873; font-weight: bold">pool</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> vmImage</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">ubuntu-latest</span><span style="color: #BBB"> </span>}
+<span style="color: #BBB">      </span><span style="color: #062873; font-weight: bold">environment</span>:<span style="color: #BBB"> </span><span style="color: #4070A0">'stage'</span><span style="color: #BBB">                 </span><span style="color: #60A0B0; font-style: italic"># approvals/checks configured in Environment</span>
+<span style="color: #BBB">      </span><span style="color: #062873; font-weight: bold">strategy</span>:
+<span style="color: #BBB">        </span><span style="color: #062873; font-weight: bold">runOnce</span>:
+<span style="color: #BBB">          </span><span style="color: #062873; font-weight: bold">deploy</span>:
+<span style="color: #BBB">            </span><span style="color: #062873; font-weight: bold">steps</span>:
+<span style="color: #BBB">              </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">task</span>:<span style="color: #BBB"> </span>AzureCLI@2
+<span style="color: #BBB">                </span><span style="color: #062873; font-weight: bold">inputs</span>:
+<span style="color: #BBB">                  </span><span style="color: #062873; font-weight: bold">azureSubscription</span>:<span style="color: #BBB"> </span><span style="color: #4070A0">'az-stage-wif'</span>
+<span style="color: #BBB">                  </span><span style="color: #062873; font-weight: bold">scriptType</span>:<span style="color: #BBB"> </span>bash
+<span style="color: #BBB">                  </span><span style="color: #062873; font-weight: bold">scriptLocation</span>:<span style="color: #BBB"> </span>inlineScript
+<span style="color: #BBB">                  </span><span style="color: #062873; font-weight: bold">inlineScript</span>:<span style="color: #BBB"> </span>|
+<span style="color: #BBB">                    </span><span style="color: #60ADD5">az aks get-credentials -g rg-stage -n aks-stage --overwrite-existing</span>
+<span style="color: #BBB">                    </span><span style="color: #60ADD5">helm upgrade --install api ./chart \</span>
+<span style="color: #BBB">                      </span><span style="color: #60ADD5">-n orders --create-namespace \</span>
+<span style="color: #BBB">                      </span><span style="color: #60ADD5">--set image.repository=$(imageRepo) \</span>
+<span style="color: #BBB">                      </span><span style="color: #60ADD5">--set image.tag=$(Build.SourceVersion) \</span>
+<span style="color: #BBB">                      </span><span style="color: #60ADD5">--atomic --wait --timeout 5m</span>
+
+<span style="color: #60A0B0; font-style: italic"># ------------------- Deploy Prod with approval -------------------</span>
+-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">stage</span>:<span style="color: #BBB"> </span>DeployProd
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">dependsOn</span>:<span style="color: #BBB"> </span>DeployStage
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">condition</span>:<span style="color: #BBB"> </span>and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'))
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">jobs</span>:
+<span style="color: #BBB">    </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">deployment</span>:<span style="color: #BBB"> </span>prod
+<span style="color: #BBB">      </span><span style="color: #062873; font-weight: bold">pool</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> vmImage</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">ubuntu-latest</span><span style="color: #BBB"> </span>}
+<span style="color: #BBB">      </span><span style="color: #062873; font-weight: bold">environment</span>:<span style="color: #BBB"> </span><span style="color: #4070A0">'prod'</span><span style="color: #BBB">                  </span><span style="color: #60A0B0; font-style: italic"># has 2-reviewer approval + business-hour check</span>
+<span style="color: #BBB">      </span><span style="color: #062873; font-weight: bold">strategy</span>:
+<span style="color: #BBB">        </span><span style="color: #062873; font-weight: bold">canary</span>:
+<span style="color: #BBB">          </span><span style="color: #062873; font-weight: bold">increments</span>:<span style="color: #BBB"> </span>[<span style="color: #BB60D5">10</span>,<span style="color: #BBB"> </span><span style="color: #BB60D5">50</span>,<span style="color: #BBB"> </span><span style="color: #BB60D5">100</span>]
+<span style="color: #BBB">          </span><span style="color: #062873; font-weight: bold">preDeploy</span>:
+<span style="color: #BBB">            </span><span style="color: #062873; font-weight: bold">steps</span>:<span style="color: #BBB"> </span>[<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> script</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">echo "starting canary"</span><span style="color: #BBB"> </span>}<span style="color: #BBB"> </span>]
+<span style="color: #BBB">          </span><span style="color: #062873; font-weight: bold">deploy</span>:
+<span style="color: #BBB">            </span><span style="color: #062873; font-weight: bold">steps</span>:
+<span style="color: #BBB">              </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">task</span>:<span style="color: #BBB"> </span>AzureCLI@2
+<span style="color: #BBB">                </span><span style="color: #062873; font-weight: bold">inputs</span>:
+<span style="color: #BBB">                  </span><span style="color: #062873; font-weight: bold">azureSubscription</span>:<span style="color: #BBB"> </span><span style="color: #4070A0">'az-prod-wif'</span>
+<span style="color: #BBB">                  </span><span style="color: #062873; font-weight: bold">scriptType</span>:<span style="color: #BBB"> </span>bash
+<span style="color: #BBB">                  </span><span style="color: #062873; font-weight: bold">scriptLocation</span>:<span style="color: #BBB"> </span>inlineScript
+<span style="color: #BBB">                  </span><span style="color: #062873; font-weight: bold">inlineScript</span>:<span style="color: #BBB"> </span>|
+<span style="color: #BBB">                    </span><span style="color: #60ADD5">az aks get-credentials -g rg-prod -n aks-prod --overwrite-existing</span>
+<span style="color: #BBB">                    </span><span style="color: #60ADD5">kubectl -n orders set image deploy/api \</span>
+<span style="color: #BBB">                      </span><span style="color: #60ADD5">api=$(imageRepo):$(Build.SourceVersion)</span>
+<span style="color: #BBB">                    </span><span style="color: #60ADD5">kubectl -n orders rollout status deploy/api --timeout=10m</span>
+<span style="color: #BBB">          </span><span style="color: #062873; font-weight: bold">postRouteTraffic</span>:
+<span style="color: #BBB">            </span><span style="color: #062873; font-weight: bold">steps</span>:
+<span style="color: #BBB">              </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">script</span>:<span style="color: #BBB"> </span>./scripts/smoke.sh https://api.acme.com
+<span style="color: #BBB">          </span><span style="color: #062873; font-weight: bold">on</span>:
+<span style="color: #BBB">            </span><span style="color: #062873; font-weight: bold">failure</span>:
+<span style="color: #BBB">              </span><span style="color: #062873; font-weight: bold">steps</span>:
+<span style="color: #BBB">                </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">script</span>:<span style="color: #BBB"> </span>kubectl -n orders rollout undo deploy/api
+<span style="color: #BBB">                </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">script</span>:<span style="color: #BBB"> </span>./scripts/notify.sh "Prod canary failed – rolled back"
+</code></pre></div>
+
+<p>Production notes:
+- <strong>WIF service connections</strong> (<code>az-prod-wif</code>, <code>acr-prod-wif</code>): federated OIDC to Entra ID — no client secret stored in Azure DevOps.
+- <strong>Environments</strong> encapsulate approvals; different approver groups per env.
+- <strong>Variable groups</strong> backed by <strong>Key Vault</strong> — secrets fetched at pipeline time, not stored in YAML.
+- <strong>Canary strategy</strong> block is first-class in Azure DevOps YAML.
+- <strong>Rollback on failure</strong> via <code>rollout undo</code>.</p>
+<hr>
+<h2 id="3-tiered-scenario-based-interview-qa">3. Tiered Scenario-Based Interview Q&amp;A</h2>
+<h3 id="basic-foundational-20-questions">Basic — Foundational (20 Questions)</h3>
+<p><strong>Q1. What is a VPC (AWS) / VNet (Azure)?</strong>
+An isolated private IP network inside a cloud account, subdivided into subnets. Resources with ENIs/NICs attach to subnets.</p>
+<p><strong>Q2. What is a subnet?</strong>
+A CIDR partition of a VPC/VNet bound to a single AZ (AWS) or zone/region (Azure). Public subnets have a default route to the IGW; private subnets route via NAT.</p>
+<p><strong>Q3. What is the difference between a Security Group and a NACL in AWS?</strong>
+SG is <strong>stateful</strong> (return traffic auto-allowed), attached to the ENI, allow-only. NACL is <strong>stateless</strong> (must allow both directions), attached to the subnet, allow + deny, evaluated by rule number.</p>
+<p><strong>Q4. What is IAM?</strong>
+AWS Identity &amp; Access Management — Users, Groups, Roles, Policies that control who can call which API on which resource under which conditions.</p>
+<p><strong>Q5. What is an IAM role vs IAM user?</strong>
+A user is a long-lived identity with credentials. A role is an identity assumed via STS, returning <strong>short-lived</strong> credentials. Services and workloads should use roles.</p>
+<p><strong>Q6. What is S3?</strong>
+AWS object storage — flat namespace of buckets containing objects, 11 nines durability, versioning, lifecycle, replication.</p>
+<p><strong>Q7. What is an AWS Availability Zone (AZ)?</strong>
+A physically isolated datacenter (or small cluster) within a region. Design for multi-AZ to survive a single-AZ failure.</p>
+<p><strong>Q8. What is Lambda / Azure Functions?</strong>
+Serverless compute — run code in response to events (HTTP, queue, cron) without managing servers. Billed per invocation + duration.</p>
+<p><strong>Q9. What is CloudTrail / Activity Log?</strong>
+Audit record of control-plane API calls — who did what, when, from where. Essential for security and compliance.</p>
+<p><strong>Q10. What is Route 53 / Azure DNS?</strong>
+Managed authoritative DNS. Route 53 also does health-checked failover, weighted, latency-based, and geoproximity routing.</p>
+<p><strong>Q11. What is Microsoft Entra ID (formerly AAD)?</strong>
+Azure's identity service — users, groups, apps, conditional access. Equivalent to IAM Identity Center (SSO) on AWS.</p>
+<p><strong>Q12. What is Azure Resource Group?</strong>
+A logical grouping of Azure resources sharing lifecycle and permissions. Every Azure resource belongs to exactly one RG.</p>
+<p><strong>Q13. What is a Managed Identity in Azure?</strong>
+An Entra identity attached to an Azure resource (VM, Function, AKS). The resource gets tokens automatically — no secret to manage. System-assigned (per resource, auto-deleted) or user-assigned (standalone, reusable).</p>
+<p><strong>Q14. What is a Storage Account in Azure?</strong>
+Top-level namespace holding Blob/File/Queue/Table services. Access via keys, SAS tokens, or RBAC — prefer RBAC.</p>
+<p><strong>Q15. What's the difference between Azure Pipelines and GitHub Actions?</strong>
+Both are YAML pipeline systems. Azure Pipelines runs in Azure DevOps (strong integration with Boards/Repos/Artifacts), GitHub Actions runs in GitHub. The same team owns both — overlapping, but Azure Pipelines has more enterprise-release features (deployment groups, environments with ServiceNow integration).</p>
+<p><strong>Q16. What is an Azure DevOps Service Connection?</strong>
+A stored credential (or federated identity) that pipelines use to authenticate to Azure/AWS/registries/GitHub. Scope to the project; prefer Workload Identity Federation over secret-based.</p>
+<p><strong>Q17. What is an EKS cluster?</strong>
+AWS-managed Kubernetes control plane; you add node groups (EC2/Fargate) for compute.</p>
+<p><strong>Q18. What is AKS?</strong>
+Azure Kubernetes Service — managed K8s control plane with your choice of system/user node pools.</p>
+<p><strong>Q19. What is a NAT Gateway?</strong>
+A managed service that lets instances in <strong>private subnets</strong> reach the internet for outbound only. One per AZ for HA.</p>
+<p><strong>Q20. What is CloudFront / Azure Front Door?</strong>
+Global CDN + WAF — caches content at edge POPs close to users, terminates TLS, applies rate limiting and security rules.</p>
+<hr>
+<h3 id="intermediate-implementation-security-optimization-20-questions">Intermediate — Implementation, Security &amp; Optimization (20 Questions)</h3>
+<p><strong>Q1. How does IAM policy evaluation work when SCPs, Permissions Boundaries, and identity policies are all present?</strong>
+A request is allowed only if <strong>all</strong> of these allow it and none deny: SCP (org level), Resource policy, Identity policy, Session policy, Permissions Boundary. Explicit <strong>Deny</strong> anywhere wins. Implicit deny is the default when no policy allows.</p>
+<p><strong>Q2. What is IRSA and why use it over instance profiles?</strong>
+IAM Roles for Service Accounts — each pod's ServiceAccount is annotated with a role ARN; the pod exchanges an OIDC-projected token for STS credentials. Replaces the old "attach broad permissions to the node and every pod inherits them" pattern — per-pod least privilege.</p>
+<p><strong>Q3. Difference between a VPC Interface Endpoint and Gateway Endpoint?</strong>
+Gateway endpoints are free, only for S3 and DynamoDB, added to route tables. Interface endpoints are ENIs in your subnets reaching any PrivateLink-enabled service — pay per hour + per GB. Both keep traffic off the public internet.</p>
+<p><strong>Q4. What's the difference between an ALB and a Target Group <code>IP</code> vs <code>instance</code> target type?</strong>
+<code>instance</code> routes to EC2 instance IDs → traffic hops through <code>kube-proxy</code> on nodes. <code>ip</code> targets register pod/ENI IPs directly → one fewer hop, lower latency, preserves client IP for ALB-to-pod traffic in EKS. AWS LB Controller defaults to <code>ip</code> for pod targets.</p>
+<p><strong>Q5. When do you use ECS vs EKS?</strong>
+ECS for teams without K8s expertise and all-AWS shops — simpler, cheaper, tight AWS integration (Fargate, IAM, CloudWatch). EKS for portability (standard K8s), vast ecosystem, teams already investing in K8s elsewhere.</p>
+<p><strong>Q6. What is Karpenter and why would you pick it over Cluster Autoscaler?</strong>
+Karpenter provisions nodes directly from EC2 (not via ASGs) based on pending pod requirements. Faster scale-up (&lt;60s), bin-packs across instance types/sizes/spot, consolidates underused nodes. CA is still fine when you must standardize via ASGs.</p>
+<p><strong>Q7. How do you keep a private EKS cluster but still deploy to it from CI?</strong>
+Options: (a) self-hosted runner in the VPC; (b) GitHub Actions runner over <strong>SSM Session Manager</strong> to a bastion that has <code>kubectl</code> access; (c) temporarily allow-list CI egress IPs on the API server (poor hygiene); (d) use <strong>EKS Access Entries</strong> + public API server with restricted auth; (e) AWS CodeBuild with VPC configuration.</p>
+<p><strong>Q8. How do you cost-optimize an AWS account?</strong>
+- <strong>Savings Plans / Reserved Instances</strong> for steady baseline.
+- <strong>Spot</strong> for stateless workloads.
+- <strong>Graviton</strong> (Arm) — ~20% cheaper per vCPU.
+- <strong>Right-size</strong> via Compute Optimizer / VPA recommender.
+- Delete idle Load Balancers, unattached EBS, orphaned snapshots.
+- S3: lifecycle to IA/Glacier for cold data; Intelligent-Tiering.
+- VPC endpoints to cut NAT GW data processing.
+- Tag discipline + Cost Explorer dashboards by team/env.</p>
+<p><strong>Q9. How do you cost-optimize an Azure subscription?</strong>
+- <strong>Reservations / Savings Plans</strong> on compute.
+- <strong>Spot VMs/Scale Sets</strong> for interruptible work.
+- <strong>B-series</strong> burstable VMs for low-CPU workloads.
+- Downsize over-provisioned SQL/AKS pools.
+- Lifecycle blobs → Cool/Cold/Archive.
+- Delete unattached disks (<code>PremiumSSD</code> with no owner is a top waste).
+- Azure Hybrid Benefit for Windows Server/SQL licenses.
+- Cost Management + Budgets with tag-based allocation.</p>
+<p><strong>Q10. How do you federate GitHub Actions to AWS without a long-lived access key?</strong>
+Create an IAM OIDC provider for <code>token.actions.githubusercontent.com</code>, create a role with a trust policy restricting <code>sub</code> to specific <code>repo:owner/repo:ref</code> or <code>:environment:prod</code>. Workflow uses <code>aws-actions/configure-aws-credentials@v4</code> with <code>role-to-assume</code>. Short-lived STS creds per job.</p>
+<p><strong>Q11. How do you federate GitHub Actions / Azure DevOps to Azure?</strong>
+Create an <strong>App Registration</strong> (or <strong>User-Assigned Managed Identity</strong>) with a <strong>federated credential</strong> pointing to the GitHub repo/branch (or ADO organization + service connection). Assign RBAC roles on the target scope. Pipelines authenticate via the federated service connection — no client secret.</p>
+<p><strong>Q12. What is an AWS Transit Gateway and when to prefer it over VPC peering?</strong>
+TGW is a regional router that connects many VPCs + VPNs + Direct Connect. Peering is 1:1 and non-transitive (A↔B, B↔C doesn't mean A↔C). TGW scales to hundreds of attachments with centralized routing — use it for hub-and-spoke designs. Trade-off: cost per attachment + per GB.</p>
+<p><strong>Q13. What's the difference between an Application Gateway and Front Door in Azure?</strong>
+App Gateway is <strong>regional</strong> L7 LB + WAF (one per region). Front Door is <strong>global</strong> L7 CDN + WAF (anycast, edge POPs). Pattern: Front Door for global ingress → App Gateway/AKS in region → backends.</p>
+<p><strong>Q14. How do you implement multi-region active/passive in AWS?</strong>
+- Data: RDS cross-region read replica or Aurora Global Database (sub-second replication); DynamoDB global tables; S3 cross-region replication.
+- Traffic: Route 53 health-checked failover records pointed at regional ALBs.
+- Compute: pre-provisioned ASG at minimum capacity in standby region; Terraform/IaC for recreation.
+- Secrets/config: replicated (Secrets Manager replica secrets).
+- Playbooks tested quarterly (game day).</p>
+<p><strong>Q15. How do you implement multi-region in Azure?</strong>
+- Data: Cosmos DB multi-region writes, SQL auto-failover groups, Storage GRS/RA-GRS, Key Vault with geo-redundant backups.
+- Traffic: Front Door with priority or weighted routing; Traffic Manager for non-HTTP.
+- Compute: paired-region VMSS/AKS; Bicep/Terraform ready to deploy standby.</p>
+<p><strong>Q16. Difference between EKS "aws-auth" and "Access Entries"?</strong>
+<code>aws-auth</code> ConfigMap historically mapped IAM principals to K8s users/groups — editable by anyone with K8s cluster-admin, no audit trail. <strong>Access Entries</strong> are an EKS API — managed with IAM, auditable in CloudTrail, support typed policies (<code>AmazonEKSAdminPolicy</code>). Migrate new clusters to Access Entries.</p>
+<p><strong>Q17. How do you lock down an Azure Storage Account?</strong>
+- Disable key access (<code>allowSharedKeyAccess: false</code>) and use AAD/RBAC.
+- Firewall rules: allow only specific VNet subnets or IPs.
+- <strong>Private Endpoint</strong> + disable public network access entirely.
+- Enforce minimum TLS 1.2.
+- Enable soft delete, versioning, immutable storage for compliance.
+- Diagnostic logs → Log Analytics.</p>
+<p><strong>Q18. How are secrets injected into an Azure DevOps pipeline?</strong>
+- <strong>Variable Group linked to Key Vault</strong>: secrets pulled at runtime, masked in logs, scoped to the pipeline/project.
+- Mark variable as <strong>secret</strong> in the UI (one-way, not visible after save).
+- Use <strong>WIF service connection</strong> to access any Azure resource without storing a secret at all.
+- Never pass secrets as job inputs in logs; prefer env var injection (<code>env:</code> block) so they don't appear in command-line echoes.</p>
+<p><strong>Q19. What's the right way to do blue/green or canary on AWS compute?</strong>
+- <strong>Lambda</strong>: aliases + <code>Canary10Percent5Minutes</code> deployment preferences, CodeDeploy auto-rollback on CloudWatch alarm.
+- <strong>ECS</strong>: CodeDeploy blue/green with two task sets, ALB listener shift.
+- <strong>EKS</strong>: Argo Rollouts / Flagger with ALB target group weighting.
+- <strong>EC2 ASG</strong>: launch template version + instance refresh with <code>MinHealthyPercentage</code>.</p>
+<p><strong>Q20. What's the right way to monitor "my cluster is healthy"?</strong>
+- Control plane: apiserver latency/errors (managed by cloud but exposed), etcd (self-managed clusters only), <code>kube-controller-manager</code> queue depth.
+- Nodes: <code>kubelet</code> up, <code>NodeReady</code>, <code>KubeletTooManyPods</code>, disk/memory pressure, PLEG errors.
+- Workloads: pod restarts, OOMKills, pending pods, deployment rollout stalls.
+- Business-level SLIs on top (error rate, latency per service).
+- Alerts should map to <strong>symptoms users feel</strong>, not every metric.</p>
+<hr>
+<h3 id="advanced-troubleshooting-architecture-20-questions">Advanced — Troubleshooting &amp; Architecture (20 Questions)</h3>
+<p><strong>Q1. Your EKS pods can resolve DNS externally but fail on internal <code>*.svc.cluster.local</code> intermittently. Root cause flow.</strong>
+1. <code>kubectl -n kube-system get pods -l k8s-app=kube-dns</code> — CoreDNS healthy, correct replicas?
+2. <code>kubectl -n kube-system logs deploy/coredns</code> — any <code>SERVFAIL</code>, upstream errors?
+3. <code>kubectl exec -ti &lt;pod&gt; -- cat /etc/resolv.conf</code> — nameserver <code>10.96.0.10</code>? <code>ndots: 5</code> may explain excessive search-domain lookups.
+4. Check node-level conntrack: <code>cat /proc/sys/net/netfilter/nf_conntrack_count</code> vs <code>_max</code> — table full = drops.
+5. Deploy <strong>NodeLocal DNSCache</strong> DaemonSet to eliminate inter-node hops and cache per node.
+6. Verify VPC CNI pod ENI addresses are in subnets whose NACLs allow CoreDNS ClusterIP (common after custom NACLs).</p>
+<p><strong>Q2. A cross-account <code>AssumeRole</code> is denied with <code>AccessDenied</code> — walk through the eight things to check.</strong>
+1. Target role's <strong>trust policy</strong> lists the caller's account/role ARN.
+2. Caller's <strong>identity policy</strong> allows <code>sts:AssumeRole</code> on the target role ARN.
+3. <strong>SCPs</strong> on either org don't deny the action.
+4. <strong>Permissions Boundary</strong> on the caller permits <code>sts:AssumeRole</code>.
+5. <strong>Role path/name</strong> mismatch (ARN exact match).
+6. <strong>ExternalID</strong> required by trust policy but not supplied.
+7. <strong>MFA required</strong> by trust policy but session has no MFA.
+8. Region/endpoint — regional STS endpoint restricted by VPC endpoint policies.</p>
+<p><strong>Q3. Your Lambda cold starts spiked from 200 ms to 3 s after a code update. Likely causes?</strong>
+- Larger deployment package or new heavy dependency (AWS SDK v2 → v3 tree-shake missed).
+- Added VPC configuration (Lambda in VPC used to be slow; Hyperplane fixed most, but ENI init still costs on new accounts/subnets).
+- Larger container image (image-based Lambdas pull from ECR; cold start proportional to image size).
+Fix: provisioned concurrency for critical paths, layer pre-warming, smaller image, Lambda SnapStart (for Java), reduce init-time imports.</p>
+<p><strong>Q4. CloudFront is returning stale content after a deploy. Options to fix?</strong>
+- <strong>Invalidation</strong> (<code>aws cloudfront create-invalidation --paths '/*'</code>) — incurs cost at scale; slow for large keyspaces.
+- <strong>Versioned asset filenames</strong> (<code>app.abc123.js</code>) + long cache TTLs — the industry-standard pattern; new deploy = new URL, old cached copies simply age out.
+- <strong>Origin shield</strong> + cache-key-including headers for dynamic content.
+- Set <code>Cache-Control: no-store</code> on HTML entrypoints (small, few), long cache on hashed assets.</p>
+<p><strong>Q5. Azure AKS node pool stuck in "Updating" for hours. Debug.</strong>
+- <code>az aks show -g rg -n aks</code> — current provisioningState and failure message.
+- Node pool template change (VM size change) triggers <strong>reimage/replace</strong>, not a resize — can be slow if PDBs block drain.
+- Pod Disruption Budgets preventing drain → <code>kubectl get pdb -A</code>. Temporarily increase <code>maxUnavailable</code> or scale PDB-protected deployments up so PDB is satisfiable.
+- Underlying node provisioning quota exceeded in the region — check <code>az vm list-usage</code>.
+- Open Azure support ticket with correlation ID if infrastructure-side.</p>
+<p><strong>Q6. Design a hub-and-spoke AWS network for 50 accounts with centralized egress and inspection.</strong>
+- Organizations with OUs by env; CloudFormation StackSets or Terraform per account for baseline (VPC, SG, logging).
+- <strong>Shared Services VPC</strong> with <strong>Transit Gateway</strong>; each workload VPC attaches to TGW.
+- Centralized <strong>egress VPC</strong>: NAT GW + Network Firewall / inspection appliance. Workload VPCs route <code>0.0.0.0/0</code> via TGW to egress VPC.
+- Centralized <strong>ingress VPC</strong>: ALBs/NLBs with Route 53 private hosted zones.
+- <strong>Resolver endpoints</strong> in shared VPC for hybrid DNS; <strong>Route 53 Resolver rules</strong> shared via RAM.
+- CloudTrail org trail → central logging account; AWS Config aggregator.
+- IAM: Identity Center (SSO) → permission sets → accounts.</p>
+<p><strong>Q7. Equivalent hub-and-spoke in Azure.</strong>
+- Management Group hierarchy; policies at MG level (allowed locations, required tags).
+- <strong>Hub VNet</strong> with <strong>Azure Firewall</strong> (or NVAs) + VPN/ExpressRoute gateway + Bastion.
+- Spoke VNets peered to hub; UDRs point <code>0.0.0.0/0</code> at firewall private IP.
+- <strong>Private DNS Zones</strong> linked to all spokes for Private Endpoint resolution.
+- Centralized Log Analytics workspace; diagnostic settings pushed via Azure Policy <code>DeployIfNotExists</code>.
+- Entra PIM for just-in-time privileged access.
+- Landing Zones (Azure Landing Zone / CAF Enterprise-Scale) encode this pattern.</p>
+<p><strong>Q8. An AWS Load Balancer Controller fails to create an ALB for an Ingress. Checklist.</strong>
+1. Controller pod logs: <code>kubectl -n kube-system logs deploy/aws-load-balancer-controller</code>.
+2. IRSA role has the required policies (<code>elasticloadbalancing:*</code>, <code>ec2:Describe*</code>, <code>wafv2:Associate*</code> etc. — use AWS's reference policy).
+3. Subnets tagged correctly: public → <code>kubernetes.io/role/elb=1</code>, private → <code>kubernetes.io/role/internal-elb=1</code>.
+4. ALB subnets in ≥ 2 AZs.
+5. <code>IngressClassName: alb</code> set.
+6. Account's ELB quota not exhausted.
+7. If internal-facing, <code>alb.ingress.kubernetes.io/scheme: internal</code> annotation present.</p>
+<p><strong>Q9. Azure AKS pod can't reach an Azure SQL private endpoint. Debug.</strong>
+- Pod → DNS: does <code>server.privatelink.database.windows.net</code> resolve to a private IP?
+  - AKS must use a VNet linked to the <strong>Private DNS Zone</strong> for SQL (<code>privatelink.database.windows.net</code>).
+- Route from AKS subnet to private endpoint subnet via peering?
+- NSG on PE subnet allows TCP/1433 from AKS subnet CIDR?
+- SQL server firewall "Deny public network access" ON and no VNet rule for AKS subnet? (Private endpoints bypass firewall; still verify.)
+- <code>kubectl exec -ti &lt;pod&gt; -- nslookup</code> and <code>nc -zv server... 1433</code> to isolate DNS vs reachability.</p>
+<p><strong>Q10. Design IAM for 500 developers across 20 AWS accounts.</strong>
+- <strong>IAM Identity Center (SSO)</strong> with upstream IdP (Okta/Entra). SCIM for user lifecycle.
+- <strong>Permission Sets</strong> per persona (DevRead, DevDeploy, PlatformAdmin); map to AD/Entra groups.
+- Assign permission sets to accounts → short-lived STS creds in CLI (<code>aws sso login</code>).
+- SCPs enforce guardrails per OU: deny root usage, deny certain regions, require encryption, deny disabling CloudTrail.
+- Break-glass IAM user per account with hardware MFA, credentials in a sealed vault.
+- Access reviews quarterly; CloudTrail → Athena queries for unused permissions → policy tightening.</p>
+<p><strong>Q11. Equivalent identity architecture in Entra ID across many Azure subscriptions.</strong>
+- <strong>Entra ID tenant</strong> with groups synced from HRIS; Conditional Access (MFA, device compliance, named locations).
+- <strong>Entra PIM</strong> for role eligibility → just-in-time activation with approval + ticket.
+- <strong>RBAC</strong> assignments at Management Group scope for consistency; avoid direct user assignments.
+- <strong>Azure Policy</strong> at MG scope: allowed resource types, required tags, enforced TLS versions.
+- <strong>Privileged Access Workstation (PAW)</strong> for admins.
+- Access reviews via Identity Governance.</p>
+<p><strong>Q12. An AWS Spot interruption killed your critical job mid-run. How do you redesign?</strong>
+- <strong>Spot where it's cheap and OK to restart</strong>: stateless workers, batch jobs with checkpointing, dev environments.
+- Handle <strong>spot interruption notice</strong> (2-minute warning via instance metadata): drain gracefully, requeue work.
+- <strong>Mixed-instance</strong> ASG or <strong>Karpenter</strong> with Spot + On-Demand fallback via <code>capacity-optimized-prioritized</code>.
+- Critical path never on pure Spot — use On-Demand or Savings Plans with Spot for burst.
+- For EKS: pod disruption budgets + node termination handler DaemonSet (AWS Node Termination Handler / Karpenter's native handling).</p>
+<p><strong>Q13. An AKS cluster upgrade failed and left the control plane on a newer version than nodes. Impact and fix.</strong>
+Pods still run; scheduling continues. Impact: new API features unavailable to kubelet, potential compatibility drift (K8s supports N-2 node skew).
+Fix:
+- Re-run <code>az aks upgrade --control-plane-only</code> succeeded; now upgrade node pools individually: <code>az aks nodepool upgrade --cluster-name ... --name system</code>.
+- If a pool fails: cordon old pool, create a new pool at new version, migrate workloads (drain), delete old pool — the "surge replace" pattern.
+- Review PDBs; drain respects them and will stall if PDBs are too strict.</p>
+<p><strong>Q14. You need to safely allow a partner account to read specific S3 objects. Design.</strong>
+- Dedicated bucket + prefix per partner (blast-radius isolation).
+- Bucket policy grants <code>s3:GetObject</code> to the <strong>partner's role ARN</strong> with <code>Condition: aws:PrincipalOrgID</code> (if they're in an AWS Organization), <strong><code>aws:SourceVpce</code></strong> if via PrivateLink, or <code>aws:SourceIp</code> for restricted egress.
+- Partner role must have matching <code>s3:GetObject</code> allow.
+- SSE-KMS CMK shared via key policy for cryptographic auditability.
+- Access Logs + S3 Object Lock if objects are immutable (compliance).
+- Pre-signed URLs if the partner is a human user, not an app.</p>
+<p><strong>Q15. Azure DevOps YAML pipelines are becoming unmaintainable. What are the reuse primitives?</strong>
+- <strong>Templates</strong> (<code>- template: build.yml</code>): parameterize entire jobs/stages; stored in the same or a cross-repo location (<code>resources.repositories</code>).
+- <strong>Extends templates</strong> (<code>extends:</code>) for standardized pipeline shells with approval gates baked in — security teams can enforce them with branch policies.
+- <strong>Steps templates</strong> for atomic reusable actions (login, deploy, notify).
+- <strong>Variable groups</strong> (library) centralize config; link to Key Vault for secrets.
+- Keep per-service pipelines thin: call a central shell template.</p>
+<p><strong>Q16. An AWS Config rule fires: <code>encrypted-volumes</code> noncompliant. Root cause flow and remediation.</strong>
+Someone created an EBS volume without encryption. Fix:
+- <strong>Account-level</strong> <code>ec2 enable-ebs-encryption-by-default</code> (one-time, per region) — all new volumes encrypted with default CMK.
+- For existing volumes: snapshot → copy snapshot with <code>--encrypted</code> → create new volume from encrypted snapshot → swap at next maintenance window (requires stop for root volumes).
+- SCP to deny <code>ec2:CreateVolume</code> without <code>aws:RequestTag/Encryption</code> — stronger guardrail.
+- AWS Config auto-remediation runs SSM document to tag and alert.</p>
+<p><strong>Q17. Azure VM behind an internal Standard LB is unreachable. Debug.</strong>
+- LB health probes passing? <code>az network lb probe show</code>. Probe port must be listening on the VM and in its NSG.
+- <strong>Standard LB requires explicit outbound rules</strong> — if NAT/outbound not configured, VM can't call out (e.g., to pull packages). Attach Outbound Rules or use Azure NAT Gateway.
+- VM NIC in the same VNet as LB? (Standard LB can only front same-VNet backends; cross-VNet needs Global LB or Peering + special configs.)
+- NSG on VM NIC allows traffic from LB probe source (<code>AzureLoadBalancer</code> service tag).
+- Internal LB can only be reached from within the VNet or peered networks — not public internet.</p>
+<p><strong>Q18. Design an audit-ready deploy trail from code to prod in AWS + Azure.</strong>
+- Git commits signed (GPG/sigstore).
+- CI pipeline logs retained, link each deployment to commit SHA + approver identity.
+- Artifact repository with immutable tags + SBOM + cosign signatures.
+- AWS: CloudTrail org trail → central S3 → Athena/OpenSearch; Config snapshots; IAM Access Analyzer; GuardDuty alerts.
+- Azure: Activity Log + Resource Logs → central Log Analytics; Defender for Cloud; Microsoft Sentinel for SIEM.
+- Policy-as-code (SCP/Azure Policy, OPA/Kyverno in K8s) blocks non-compliant deploys.
+- Change tickets (Jira/ServiceNow) linked to pipelines via API; no change without a ticket for prod.</p>
+<p><strong>Q19. An IAM policy using <code>Resource: "*"</code> on a role used by prod Lambda functions is flagged. How do you refactor safely?</strong>
+- IAM Access Analyzer "Policy generation" produces a least-privilege policy from CloudTrail usage over 30–90 days.
+- Replace <code>*</code> with explicit resource ARNs; add <code>Condition</code> on <code>aws:ResourceTag</code> to further scope.
+- Test in a canary function with the tightened policy; monitor for <code>AccessDenied</code> in CloudTrail; iterate.
+- Deploy via CI with a dry-run <code>aws iam simulate-principal-policy</code> step validating the function's expected API calls still succeed.</p>
+<p><strong>Q20. Post-mortem: an IAM policy change broke production for 40 minutes. Controls to prevent recurrence.</strong>
+- IAM changes gated by PR review with two approvers; CI runs <code>aws iam simulate-principal-policy</code> for critical actions in prod.
+- Canary IAM changes via test accounts first.
+- <code>iam:PassRole</code> restricted by resource; permissions boundaries enforced on all workload roles.
+- Rollback runbook with pre-approved IAM policy revert SOP.
+- Change freeze windows during peak hours; prod IAM changes require a ticket.
+- Centralized alerts on IAM policy changes (EventBridge → PagerDuty); any unapproved change is a Sev-2 investigation.</p>
+<hr>
+<p><strong>End of Module 6.</strong> Reply <strong>"Next"</strong> to continue with Module 7 — GitOps (ArgoCD with EKS &amp; AKS).</p></body></html>

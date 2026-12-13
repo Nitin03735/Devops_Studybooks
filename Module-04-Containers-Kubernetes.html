@@ -1,0 +1,964 @@
+<!doctype html><html><head><meta charset='utf-8'><title>Module 04 Containers Kubernetes</title>
+<style>
+  :root { --fg:#1f2328; --muted:#656d76; --accent:#0969da; --code-bg:#f6f8fa;
+          --border:#d0d7de; --heading:#0b1220; --kbd:#1f2937; }
+  * { box-sizing: border-box; }
+  html, body { margin:0; padding:0; }
+  body {
+    font-family: -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    color: var(--fg); line-height: 1.55; font-size: 11.5pt;
+    padding: 28px 44px 60px 44px;
+  }
+  h1, h2, h3, h4 { color: var(--heading); line-height: 1.25; margin-top: 1.6em; }
+  h1 { font-size: 26pt; border-bottom: 2px solid var(--border); padding-bottom: 8px; margin-top: 0; }
+  h2 { font-size: 18pt; border-bottom: 1px solid var(--border); padding-bottom: 6px; }
+  h3 { font-size: 14pt; }
+  h4 { font-size: 12pt; color: var(--accent); }
+  p  { margin: .6em 0; }
+  a  { color: var(--accent); text-decoration: none; }
+  strong { color: #111; }
+  blockquote {
+    margin: 1em 0; padding: .4em 1em; color: var(--muted);
+    border-left: 4px solid var(--border); background: #f8fafc;
+  }
+  ul, ol { padding-left: 1.4em; }
+  li { margin: .18em 0; }
+  code {
+    font-family: "Cascadia Code", Consolas, "SF Mono", Menlo, monospace;
+    background: var(--code-bg); padding: .12em .35em; border-radius: 4px;
+    font-size: 92%;
+  }
+  pre {
+    background: var(--code-bg); padding: 12px 14px; border-radius: 6px;
+    border: 1px solid var(--border); overflow-x: auto; font-size: 9.5pt; line-height: 1.45;
+    page-break-inside: avoid;
+  }
+  pre code { background: transparent; padding: 0; font-size: inherit; }
+  table {
+    border-collapse: collapse; margin: 1em 0; width: 100%; font-size: 10.5pt;
+    page-break-inside: avoid;
+  }
+  th, td { border: 1px solid var(--border); padding: 6px 10px; text-align: left; vertical-align: top; }
+  th { background: #f6f8fa; }
+  tr:nth-child(2n) td { background: #fbfcfd; }
+  hr { border: none; border-top: 1px solid var(--border); margin: 2em 0; }
+
+  /* Question headings look (bold inline) */
+  p strong:first-child { color: #0b1220; }
+
+  /* Print tweaks */
+  @page { size: A4; margin: 14mm 14mm 16mm 14mm; }
+  h1, h2, h3 { page-break-after: avoid; }
+  pre, table, blockquote { page-break-inside: avoid; }
+
+  /* Title header */
+  .doc-header {
+    border: 1px solid var(--border); border-radius: 8px;
+    padding: 14px 18px; background: linear-gradient(180deg,#f8fafc,#ffffff);
+    margin-bottom: 20px;
+  }
+  .doc-header .meta { color: var(--muted); font-size: 10pt; margin-top: 4px; }
+</style>
+</head><body><div class="doc-header"><div style="font-weight:700;font-size:14pt;">DevOps Interview Study Book &amp; Fast-Track Runbook</div><div class="meta">File: Module-04-Containers-Kubernetes.md</div></div><h1 id="module-4-containers-orchestration-docker-docker-compose-kubernetes">Module 4 — Containers &amp; Orchestration (Docker, Docker Compose, Kubernetes)</h1>
+<blockquote>
+<p>Part of the <strong>DevOps Interview Study Book &amp; Fast-Track Runbook</strong>
+Structure: Fast-Track Runbook → Real-World Code Snippets → Tiered Scenario-Based Q&amp;A.</p>
+</blockquote>
+<hr>
+<h2 id="table-of-contents">Table of Contents</h2>
+<ol>
+<li><a href="#1-fast-track-runbook-cheat-sheet">Fast-Track Runbook</a>
+   - Docker architecture (daemon, containerd, runc, OCI)
+   - Image layers, cache, BuildKit, multi-stage
+   - Container networking, volumes vs bind mounts
+   - Docker Compose fundamentals
+   - Kubernetes architecture (control plane + node)
+   - Workload types &amp; services
+   - RBAC, Ingress, HPA, autoscaling
+   - Pod troubleshooting cheat sheet</li>
+<li><a href="#2-real-world-code-snippets">Real-World Code Snippets</a>
+   - Multi-stage Dockerfile (Node + Go variants)
+   - Production <code>docker-compose.yml</code>
+   - K8s Deployment + Service + HPA + PDB + NetworkPolicy
+   - StatefulSet + headless Service
+   - Ingress with TLS + Cert-Manager
+   - RBAC manifests (least-privilege service account)</li>
+<li><a href="#3-tiered-scenario-based-interview-qa">Tiered Scenario-Based Q&amp;A</a> (20 / 20 / 20)</li>
+</ol>
+<hr>
+<h2 id="1-fast-track-runbook-cheat-sheet">1. Fast-Track Runbook (Cheat Sheet)</h2>
+<h3 id="11-docker-the-actual-stack">1.1 Docker — the actual stack</h3>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code>docker CLI ──┐
+             ▼
+      dockerd (daemon)
+             │  gRPC
+             ▼
+       containerd      (CRI-compatible, used by K8s directly)
+             │
+             ▼
+           runc        (OCI runtime, spawns containers via namespaces + cgroups)
+</code></pre></div>
+
+<ul>
+<li>A container = <strong>process(es)</strong> in isolated namespaces (<code>pid</code>, <code>net</code>, <code>mnt</code>, <code>uts</code>, <code>ipc</code>, <code>user</code>) + <strong>cgroup</strong> limits.</li>
+<li><strong>OCI</strong> = open spec for image format + runtime (every tool interoperates).</li>
+<li>Images are <strong>read-only layers</strong> (tar + metadata). Running container = image + top writable layer (copy-on-write).</li>
+</ul>
+<h3 id="12-images-layers-cache-buildkit">1.2 Images, Layers, Cache, BuildKit</h3>
+<ul>
+<li>Each <code>RUN</code>, <code>COPY</code>, <code>ADD</code> creates a new layer. Layers are cached by the hash of the previous layer + the command + the referenced files.</li>
+<li><strong>Cache invalidation rule:</strong> once a layer changes, all subsequent layers rebuild. <strong>Order matters</strong> — put rarely-changing steps first.</li>
+</ul>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code><span style="color: #60A0B0; font-style: italic"># GOOD — copy lockfile first, install deps (cached), then source</span>
+<span style="color: #007020; font-weight: bold">COPY</span><span style="color: #BBB"> </span>package.json<span style="color: #BBB"> </span>package-lock.json<span style="color: #BBB"> </span>./
+<span style="color: #007020; font-weight: bold">RUN</span><span style="color: #BBB"> </span>npm<span style="color: #BBB"> </span>ci<span style="color: #BBB"> </span>--omit<span style="color: #666">=</span>dev
+<span style="color: #007020; font-weight: bold">COPY</span><span style="color: #BBB"> </span>.<span style="color: #BBB"> </span>.
+
+<span style="color: #60A0B0; font-style: italic"># BAD — source change invalidates dependency install</span>
+<span style="color: #007020; font-weight: bold">COPY</span><span style="color: #BBB"> </span>.<span style="color: #BBB"> </span>.
+<span style="color: #007020; font-weight: bold">RUN</span><span style="color: #BBB"> </span>npm<span style="color: #BBB"> </span>ci<span style="color: #BBB"> </span>--omit<span style="color: #666">=</span>dev
+</code></pre></div>
+
+<ul>
+<li><strong>BuildKit</strong> (enabled by default in modern Docker): parallel stages, better caching, cache mounts, secrets mounts, remote cache.</li>
+</ul>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code><span style="color: #BB60D5">DOCKER_BUILDKIT</span><span style="color: #666">=</span><span style="color: #40A070">1</span><span style="color: #BBB"> </span>docker<span style="color: #BBB"> </span>build<span style="color: #BBB"> </span><span style="color: #4070A0; font-weight: bold">\</span>
+<span style="color: #BBB">  </span>--cache-from<span style="color: #666">=</span><span style="color: #BB60D5">type</span><span style="color: #666">=</span>registry,ref<span style="color: #666">=</span>ghcr.io/acme/api:buildcache<span style="color: #BBB"> </span><span style="color: #4070A0; font-weight: bold">\</span>
+<span style="color: #BBB">  </span>--cache-to<span style="color: #666">=</span><span style="color: #BB60D5">type</span><span style="color: #666">=</span>registry,ref<span style="color: #666">=</span>ghcr.io/acme/api:buildcache,mode<span style="color: #666">=</span>max<span style="color: #BBB"> </span><span style="color: #4070A0; font-weight: bold">\</span>
+<span style="color: #BBB">  </span>-t<span style="color: #BBB"> </span>ghcr.io/acme/api:<span style="color: #007020; font-weight: bold">$(</span>git<span style="color: #BBB"> </span>rev-parse<span style="color: #BBB"> </span>--short<span style="color: #BBB"> </span>HEAD<span style="color: #007020; font-weight: bold">)</span><span style="color: #BBB"> </span>.
+</code></pre></div>
+
+<h3 id="13-multi-stage-builds-the-production-default">1.3 Multi-stage builds — the production default</h3>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code>[builder stage] full SDK, compile → produces artifact
+       │
+       ▼
+[runtime stage] minimal base (distroless/alpine), COPY --from=builder
+</code></pre></div>
+
+<p>Benefits: tiny final image, no toolchain in prod (smaller attack surface), fast pulls.</p>
+<h3 id="14-container-networking">1.4 Container Networking</h3>
+<table>
+<thead>
+<tr>
+<th>Driver</th>
+<th>Scope</th>
+<th>Use case</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>bridge</code> (default)</td>
+<td>Single host</td>
+<td>Dev; each container gets an IP on <code>docker0</code>.</td>
+</tr>
+<tr>
+<td><code>host</code></td>
+<td>Single host</td>
+<td>Container shares host net namespace — no isolation, lowest latency.</td>
+</tr>
+<tr>
+<td><code>none</code></td>
+<td>Single host</td>
+<td>No networking (batch jobs with no net access).</td>
+</tr>
+<tr>
+<td><code>overlay</code></td>
+<td>Multi-host (Swarm)</td>
+<td>Cross-host container-to-container via VXLAN.</td>
+</tr>
+<tr>
+<td><code>macvlan</code></td>
+<td>Single host</td>
+<td>Container appears as its own MAC on the LAN.</td>
+</tr>
+</tbody>
+</table>
+<p>Published ports: <code>-p 8080:80</code> maps host:container. Internal traffic uses the container IP on the user-defined bridge network (embedded DNS allows <code>curl api:8080</code>).</p>
+<h3 id="15-volumes-vs-bind-mounts-vs-tmpfs">1.5 Volumes vs Bind Mounts vs tmpfs</h3>
+<table>
+<thead>
+<tr>
+<th>Type</th>
+<th>Managed by</th>
+<th>Lifecycle</th>
+<th>Use</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Named volume</strong></td>
+<td>Docker (<code>/var/lib/docker/volumes/...</code>)</td>
+<td>Independent of container</td>
+<td>DB data, persistent app state</td>
+</tr>
+<tr>
+<td><strong>Bind mount</strong></td>
+<td>You (host path)</td>
+<td>Host file system</td>
+<td>Dev (live code), config injection</td>
+</tr>
+<tr>
+<td><strong>tmpfs</strong></td>
+<td>RAM</td>
+<td>Container lifetime</td>
+<td>Secrets/tmp that must not hit disk</td>
+</tr>
+</tbody>
+</table>
+<p>Rule: in prod, <strong>named volumes</strong> for state; <strong>bind mounts</strong> for config pulled in at start.</p>
+<h3 id="16-essential-docker-cli">1.6 Essential Docker CLI</h3>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code>docker<span style="color: #BBB"> </span>ps<span style="color: #BBB"> </span>-a<span style="color: #BBB"> </span>--format<span style="color: #BBB"> </span><span style="color: #4070A0">'table {{.Names}}\t{{.Status}}\t{{.Ports}}'</span>
+docker<span style="color: #BBB"> </span>logs<span style="color: #BBB"> </span>-f<span style="color: #BBB"> </span>--tail<span style="color: #666">=</span><span style="color: #40A070">200</span><span style="color: #BBB"> </span>&lt;ctr&gt;
+docker<span style="color: #BBB"> </span><span style="color: #007020">exec</span><span style="color: #BBB"> </span>-it<span style="color: #BBB"> </span>&lt;ctr&gt;<span style="color: #BBB"> </span>sh
+docker<span style="color: #BBB"> </span>inspect<span style="color: #BBB"> </span>&lt;ctr&gt;<span style="color: #BBB"> </span>--format<span style="color: #BBB"> </span><span style="color: #4070A0">'{{json .State}}'</span><span style="color: #BBB"> </span>|<span style="color: #BBB"> </span>jq
+docker<span style="color: #BBB"> </span>stats<span style="color: #BBB">                                  </span><span style="color: #60A0B0; font-style: italic"># live cpu/mem/net</span>
+docker<span style="color: #BBB"> </span>image<span style="color: #BBB"> </span>ls<span style="color: #BBB"> </span>--format<span style="color: #BBB"> </span><span style="color: #4070A0">'table {{.Repository}}:{{.Tag}}\t{{.Size}}'</span>
+docker<span style="color: #BBB"> </span>image<span style="color: #BBB"> </span>prune<span style="color: #BBB"> </span>-a<span style="color: #BBB"> </span>--filter<span style="color: #BBB"> </span><span style="color: #4070A0">"until=168h"</span><span style="color: #BBB">   </span><span style="color: #60A0B0; font-style: italic"># prune older than 7d</span>
+docker<span style="color: #BBB"> </span>system<span style="color: #BBB"> </span>df<span style="color: #BBB">                              </span><span style="color: #60A0B0; font-style: italic"># disk by object type</span>
+docker<span style="color: #BBB"> </span>network<span style="color: #BBB"> </span>ls<span style="color: #BBB"> </span>/<span style="color: #BBB"> </span>inspect
+docker<span style="color: #BBB"> </span>volume<span style="color: #BBB"> </span>ls<span style="color: #BBB"> </span>/<span style="color: #BBB"> </span>inspect
+docker<span style="color: #BBB"> </span>save<span style="color: #BBB"> </span>img<span style="color: #BBB"> </span>|<span style="color: #BBB"> </span>gzip<span style="color: #BBB"> </span>&gt;<span style="color: #BBB"> </span>img.tgz<span style="color: #BBB">              </span><span style="color: #60A0B0; font-style: italic"># export; load with `docker load`</span>
+</code></pre></div>
+
+<h3 id="17-docker-compose-fundamentals">1.7 Docker Compose — fundamentals</h3>
+<ul>
+<li>Single-host multi-container orchestration. One <code>docker-compose.yml</code> → <code>docker compose up -d</code>.</li>
+<li>Services on the same compose project join a default network → reach each other by <strong>service name</strong> (<code>db</code>, <code>api</code>).</li>
+<li>Use <code>profiles:</code> to toggle optional services (<code>dev-tools</code>, <code>monitoring</code>) without separate files.</li>
+<li>Override patterns: <code>docker-compose.yml</code> + <code>docker-compose.override.yml</code> (auto-merged in dev).</li>
+</ul>
+<h3 id="18-kubernetes-architecture-in-one-picture">1.8 Kubernetes — architecture in one picture</h3>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code>Control Plane (master)
+┌─────────────────────────────────────────────────────┐
+│  kube-apiserver  ◄── all state via REST, only writer to etcd
+│  etcd            (consistent key-value store; the brain)
+│  kube-scheduler  (assigns Pods to Nodes based on resources, taints, affinity)
+│  kube-controller-manager (reconciles: Deployments, Nodes, Endpoints, etc.)
+│  cloud-controller-manager (LB, EBS, routes — cloud integrations)
+└─────────────────────────────────────────────────────┘
+
+Each Node
+┌─────────────────────────────────────────────────────┐
+│  kubelet         (talks to apiserver, runs Pods via CRI)
+│  container runtime  (containerd / CRI-O)
+│  kube-proxy      (implements Services via iptables/IPVS/eBPF)
+│  CNI plugin      (pod networking: Calico, Cilium, AWS VPC CNI)
+└─────────────────────────────────────────────────────┘
+</code></pre></div>
+
+<p>All reconciliation is <strong>declarative</strong> — you write desired state, controllers converge actual state.</p>
+<h3 id="19-workload-resources">1.9 Workload Resources</h3>
+<table>
+<thead>
+<tr>
+<th>Resource</th>
+<th>Use</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Pod</strong></td>
+<td>Smallest unit; 1+ co-located containers sharing net+storage. Rarely created directly.</td>
+</tr>
+<tr>
+<td><strong>ReplicaSet</strong></td>
+<td>Owns N identical pod replicas. Managed by Deployments.</td>
+</tr>
+<tr>
+<td><strong>Deployment</strong></td>
+<td>Rolling updates for stateless apps. Default choice.</td>
+</tr>
+<tr>
+<td><strong>StatefulSet</strong></td>
+<td>Stable pod IDs (<code>web-0</code>, <code>web-1</code>), stable PVCs, ordered rollout. For DBs/Kafka/etc.</td>
+</tr>
+<tr>
+<td><strong>DaemonSet</strong></td>
+<td>One pod per node (log shippers, CNI, monitoring agents).</td>
+</tr>
+<tr>
+<td><strong>Job / CronJob</strong></td>
+<td>Run-to-completion / scheduled batch.</td>
+</tr>
+</tbody>
+</table>
+<h3 id="110-services-ingress">1.10 Services &amp; Ingress</h3>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code>Client → Ingress (L7, host/path routing) → Service → Pod(s)
+                                   │
+                                   ├── ClusterIP (internal VIP; default)
+                                   ├── NodePort (same + opens port on every node)
+                                   ├── LoadBalancer (cloud LB → Service)
+                                   └── Headless (clusterIP: None → DNS returns pod IPs)
+</code></pre></div>
+
+<ul>
+<li>Services are stable virtual IPs/DNS fronted by <code>kube-proxy</code> iptables/IPVS rules routing to Pod IPs.</li>
+<li>Pods are mortal; <strong>never dial Pod IPs directly</strong> — use Service DNS (<code>api.default.svc.cluster.local</code>).</li>
+<li><code>Headless Service</code> (clusterIP: None) returns A records for each ready pod — used by StatefulSets.</li>
+</ul>
+<h3 id="111-configmap-secret-projected-volumes">1.11 ConfigMap, Secret, Projected Volumes</h3>
+<ul>
+<li><code>ConfigMap</code> → non-sensitive config, mounted as env vars or files.</li>
+<li><code>Secret</code> → base64 encoded (not encrypted at rest unless you enable <strong>KMS envelope encryption</strong> on etcd).</li>
+<li>Prefer <strong>external secrets</strong> (External Secrets Operator pulling from Vault/AWS SM/Azure KV) over committed Secret manifests.</li>
+<li>Mount as <strong>files</strong> (projected volume) rather than env vars — env vars leak into crash dumps and child processes.</li>
+</ul>
+<h3 id="112-rbac-least-privilege-by-default">1.12 RBAC (least privilege by default)</h3>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code>Subject (User/Group/ServiceAccount)
+    │ bound via
+    ▼
+RoleBinding (namespace-scoped) or ClusterRoleBinding (cluster-wide)
+    │ grants
+    ▼
+Role / ClusterRole (verbs on resources)
+</code></pre></div>
+
+<ul>
+<li>Verbs: <code>get list watch create update patch delete deletecollection</code></li>
+<li>Minimum rule: one ServiceAccount per workload; one Role listing only what that workload needs; no wildcard <code>*</code>.</li>
+</ul>
+<h3 id="113-autoscaling">1.13 Autoscaling</h3>
+<table>
+<thead>
+<tr>
+<th>Autoscaler</th>
+<th>What it scales</th>
+<th>How</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>HPA</strong></td>
+<td>Pod replicas</td>
+<td>Based on CPU/mem/custom metrics (Prometheus Adapter).</td>
+</tr>
+<tr>
+<td><strong>VPA</strong></td>
+<td>Pod CPU/mem <strong>requests</strong></td>
+<td>Recomputes resource requests; often <code>recommender</code>-only in prod.</td>
+</tr>
+<tr>
+<td><strong>Cluster Autoscaler / Karpenter</strong></td>
+<td>Nodes</td>
+<td>Adds nodes when pods are <code>Pending</code>, removes empty nodes.</td>
+</tr>
+<tr>
+<td><strong>KEDA</strong></td>
+<td>Event-driven</td>
+<td>Scales from 0 based on queue depth, Kafka lag, cron, etc.</td>
+</tr>
+</tbody>
+</table>
+<p>Never run HPA + VPA on CPU/mem simultaneously (fight each other) unless VPA is in <code>Off</code> mode (recommend only).</p>
+<h3 id="114-pod-troubleshooting-cheat-sheet">1.14 Pod Troubleshooting Cheat Sheet</h3>
+<table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>Likely cause</th>
+<th>First commands</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>ImagePullBackOff</code></td>
+<td>Wrong tag, private registry auth missing</td>
+<td><code>kubectl describe pod</code> → check <code>Events</code>; verify <code>imagePullSecrets</code></td>
+</tr>
+<tr>
+<td><code>ErrImagePull</code></td>
+<td>Registry unreachable, bad name</td>
+<td><code>kubectl describe pod</code>; try <code>crictl pull &lt;image&gt;</code> on node</td>
+</tr>
+<tr>
+<td><code>CrashLoopBackOff</code></td>
+<td>App crashes on start</td>
+<td><code>kubectl logs --previous</code>; <code>kubectl describe</code> → exit code; add <code>terminationMessagePath</code></td>
+</tr>
+<tr>
+<td><code>OOMKilled</code> (exit 137)</td>
+<td>Memory limit too low or leak</td>
+<td><code>kubectl top pod</code>; raise limit or profile heap</td>
+</tr>
+<tr>
+<td><code>Pending</code></td>
+<td>No node fits (resources, taints, affinity, PVC)</td>
+<td><code>kubectl describe pod</code> → <code>FailedScheduling</code> reason</td>
+</tr>
+<tr>
+<td><code>CreateContainerConfigError</code></td>
+<td>Missing ConfigMap/Secret</td>
+<td><code>describe</code> → confirm the referenced object exists in the namespace</td>
+</tr>
+<tr>
+<td><code>0/N nodes available: insufficient cpu</code></td>
+<td>Requests too high or cluster too small</td>
+<td>Lower requests, add capacity, or trigger CA</td>
+</tr>
+<tr>
+<td>Readiness never passes</td>
+<td>Probe wrong path/port/delay</td>
+<td><code>kubectl describe</code> shows probe result; <code>kubectl exec curl /healthz</code></td>
+</tr>
+</tbody>
+</table>
+<h3 id="115-must-know-kubectl">1.15 Must-Know <code>kubectl</code></h3>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code>kubectl<span style="color: #BBB"> </span>get<span style="color: #BBB"> </span>pods<span style="color: #BBB"> </span>-A<span style="color: #BBB"> </span>-o<span style="color: #BBB"> </span>wide<span style="color: #BBB"> </span>--show-labels
+kubectl<span style="color: #BBB"> </span>describe<span style="color: #BBB"> </span>pod<span style="color: #BBB"> </span>&lt;p&gt;<span style="color: #BBB"> </span>-n<span style="color: #BBB"> </span>&lt;ns&gt;
+kubectl<span style="color: #BBB"> </span>logs<span style="color: #BBB"> </span>-f<span style="color: #BBB"> </span>&lt;p&gt;<span style="color: #BBB"> </span>-c<span style="color: #BBB"> </span>&lt;ctr&gt;<span style="color: #BBB"> </span>--previous
+kubectl<span style="color: #BBB"> </span><span style="color: #007020">exec</span><span style="color: #BBB"> </span>-it<span style="color: #BBB"> </span>&lt;p&gt;<span style="color: #BBB"> </span>-c<span style="color: #BBB"> </span>&lt;ctr&gt;<span style="color: #BBB"> </span>--<span style="color: #BBB"> </span>sh
+kubectl<span style="color: #BBB"> </span>top<span style="color: #BBB"> </span>pod<span style="color: #BBB"> </span>/<span style="color: #BBB"> </span>top<span style="color: #BBB"> </span>node
+kubectl<span style="color: #BBB"> </span>rollout<span style="color: #BBB"> </span>status<span style="color: #BBB"> </span>deploy/api
+kubectl<span style="color: #BBB"> </span>rollout<span style="color: #BBB"> </span>undo<span style="color: #BBB"> </span>deploy/api
+kubectl<span style="color: #BBB"> </span>rollout<span style="color: #BBB"> </span><span style="color: #007020">history</span><span style="color: #BBB"> </span>deploy/api<span style="color: #BBB"> </span>--revision<span style="color: #666">=</span><span style="color: #40A070">3</span>
+kubectl<span style="color: #BBB"> </span>get<span style="color: #BBB"> </span>events<span style="color: #BBB"> </span>-A<span style="color: #BBB"> </span>--sort-by<span style="color: #666">=</span>.lastTimestamp<span style="color: #BBB"> </span>|<span style="color: #BBB"> </span>tail<span style="color: #BBB"> </span>-30
+kubectl<span style="color: #BBB"> </span>explain<span style="color: #BBB"> </span>deployment.spec.strategy<span style="color: #BBB">        </span><span style="color: #60A0B0; font-style: italic"># inline API docs</span>
+kubectl<span style="color: #BBB"> </span>auth<span style="color: #BBB"> </span>can-i<span style="color: #BBB"> </span>delete<span style="color: #BBB"> </span>pods<span style="color: #BBB"> </span>--as<span style="color: #666">=</span>svc:app<span style="color: #BBB">     </span><span style="color: #60A0B0; font-style: italic"># impersonate for RBAC audit</span>
+kubectl<span style="color: #BBB"> </span>debug<span style="color: #BBB"> </span>node/ip-10-0-0-5<span style="color: #BBB"> </span>-it<span style="color: #BBB"> </span>--image<span style="color: #666">=</span>busybox<span style="color: #BBB">   </span><span style="color: #60A0B0; font-style: italic"># node shell</span>
+kubectl<span style="color: #BBB"> </span>port-forward<span style="color: #BBB"> </span>svc/db<span style="color: #BBB"> </span><span style="color: #40A070">5432</span>:5432
+kubectl<span style="color: #BBB"> </span>apply<span style="color: #BBB"> </span>-f<span style="color: #BBB"> </span>.<span style="color: #BBB"> </span>--server-side<span style="color: #BBB"> </span>--field-manager<span style="color: #666">=</span>platform<span style="color: #BBB">    </span><span style="color: #60A0B0; font-style: italic"># SSA for shared ownership</span>
+</code></pre></div>
+
+<hr>
+<h2 id="2-real-world-code-snippets">2. Real-World Code Snippets</h2>
+<h3 id="21-production-multi-stage-dockerfile-node">2.1 Production multi-stage <code>Dockerfile</code> — Node</h3>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code><span style="color: #60A0B0; font-style: italic"># ---------- builder ----------</span>
+<span style="color: #007020; font-weight: bold">FROM</span><span style="color: #BBB"> </span><span style="color: #4070A0">node:20-bookworm-slim</span><span style="color: #BBB"> </span><span style="color: #007020; font-weight: bold">AS</span><span style="color: #BBB"> </span><span style="color: #4070A0">builder</span>
+<span style="color: #007020; font-weight: bold">WORKDIR</span><span style="color: #BBB"> </span><span style="color: #4070A0">/app</span>
+
+<span style="color: #60A0B0; font-style: italic"># deps first, for layer cache</span>
+<span style="color: #007020; font-weight: bold">COPY</span><span style="color: #BBB"> </span>package.json<span style="color: #BBB"> </span>package-lock.json<span style="color: #BBB"> </span>./
+<span style="color: #007020; font-weight: bold">RUN</span><span style="color: #BBB"> </span>--mount<span style="color: #666">=</span><span style="color: #BB60D5">type</span><span style="color: #666">=</span>cache,target<span style="color: #666">=</span>/root/.npm<span style="color: #BBB"> </span><span style="color: #4070A0; font-weight: bold">\</span>
+<span style="color: #BBB">    </span>npm<span style="color: #BBB"> </span>ci<span style="color: #BBB"> </span>--no-audit<span style="color: #BBB"> </span>--no-fund
+
+<span style="color: #007020; font-weight: bold">COPY</span><span style="color: #BBB"> </span>.<span style="color: #BBB"> </span>.
+<span style="color: #007020; font-weight: bold">RUN</span><span style="color: #BBB"> </span>npm<span style="color: #BBB"> </span>run<span style="color: #BBB"> </span>build<span style="color: #BBB">            </span>#<span style="color: #BBB"> </span>outputs<span style="color: #BBB"> </span>./dist
+
+<span style="color: #60A0B0; font-style: italic"># ---------- runtime ----------</span>
+<span style="color: #007020; font-weight: bold">FROM</span><span style="color: #BBB"> </span><span style="color: #4070A0">gcr.io/distroless/nodejs20-debian12:nonroot</span><span style="color: #BBB"> </span><span style="color: #007020; font-weight: bold">AS</span><span style="color: #BBB"> </span><span style="color: #4070A0">runtime</span>
+<span style="color: #007020; font-weight: bold">WORKDIR</span><span style="color: #BBB"> </span><span style="color: #4070A0">/app</span>
+<span style="color: #007020; font-weight: bold">ENV</span><span style="color: #BBB"> </span><span style="color: #BB60D5">NODE_ENV</span><span style="color: #666">=</span>production
+<span style="color: #007020; font-weight: bold">COPY</span><span style="color: #BBB"> </span>--from<span style="color: #666">=</span>builder<span style="color: #BBB"> </span>/app/node_modules<span style="color: #BBB"> </span>./node_modules
+<span style="color: #007020; font-weight: bold">COPY</span><span style="color: #BBB"> </span>--from<span style="color: #666">=</span>builder<span style="color: #BBB"> </span>/app/dist<span style="color: #BBB">         </span>./dist
+<span style="color: #007020; font-weight: bold">COPY</span><span style="color: #BBB"> </span>--from<span style="color: #666">=</span>builder<span style="color: #BBB"> </span>/app/package.json<span style="color: #BBB"> </span>./package.json
+
+<span style="color: #007020; font-weight: bold">USER</span><span style="color: #BBB"> </span><span style="color: #4070A0">nonroot                 # distroless 'nonroot' = uid 65532</span>
+<span style="color: #007020; font-weight: bold">EXPOSE</span><span style="color: #BBB"> </span><span style="color: #4070A0">8080</span>
+<span style="color: #60A0B0; font-style: italic"># PID 1 as a real process = signals delivered → graceful shutdown works</span>
+<span style="color: #007020; font-weight: bold">CMD</span><span style="color: #BBB"> </span>[<span style="color: #4070A0">"dist/server.js"</span>]
+</code></pre></div>
+
+<p>Why:
+- <strong>Distroless</strong>: no shell, no package manager → ~90 MB smaller, far less attack surface.
+- <strong><code>USER nonroot</code></strong>: avoid root inside the container even if the host escapes namespaces.
+- <strong>Cache mount</strong> on <code>/root/.npm</code> reuses npm cache across builds without baking it into the image.
+- <strong><code>CMD ["dist/server.js"]</code></strong> (exec form) — Node receives SIGTERM directly; no shell wrapper.</p>
+<h3 id="22-production-multi-stage-dockerfile-go-static-scratch-base">2.2 Production multi-stage <code>Dockerfile</code> — Go (static, scratch base)</h3>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code><span style="color: #007020; font-weight: bold">FROM</span><span style="color: #BBB"> </span><span style="color: #4070A0">golang:1.22</span><span style="color: #BBB"> </span><span style="color: #007020; font-weight: bold">AS</span><span style="color: #BBB"> </span><span style="color: #4070A0">build</span>
+<span style="color: #007020; font-weight: bold">WORKDIR</span><span style="color: #BBB"> </span><span style="color: #4070A0">/src</span>
+<span style="color: #007020; font-weight: bold">COPY</span><span style="color: #BBB"> </span>go.mod<span style="color: #BBB"> </span>go.sum<span style="color: #BBB"> </span>./
+<span style="color: #007020; font-weight: bold">RUN</span><span style="color: #BBB"> </span>--mount<span style="color: #666">=</span><span style="color: #BB60D5">type</span><span style="color: #666">=</span>cache,target<span style="color: #666">=</span>/go/pkg/mod<span style="color: #BBB"> </span>go<span style="color: #BBB"> </span>mod<span style="color: #BBB"> </span>download
+<span style="color: #007020; font-weight: bold">COPY</span><span style="color: #BBB"> </span>.<span style="color: #BBB"> </span>.
+<span style="color: #60A0B0; font-style: italic"># static, stripped, no CGO</span>
+<span style="color: #007020; font-weight: bold">RUN</span><span style="color: #BBB"> </span><span style="color: #BB60D5">CGO_ENABLED</span><span style="color: #666">=</span><span style="color: #40A070">0</span><span style="color: #BBB"> </span><span style="color: #BB60D5">GOOS</span><span style="color: #666">=</span>linux<span style="color: #BBB"> </span>go<span style="color: #BBB"> </span>build<span style="color: #BBB"> </span>-trimpath<span style="color: #BBB"> </span>-ldflags<span style="color: #666">=</span><span style="color: #4070A0">"-s -w"</span><span style="color: #BBB"> </span>-o<span style="color: #BBB"> </span>/out/app<span style="color: #BBB"> </span>./cmd/app
+
+<span style="color: #007020; font-weight: bold">FROM</span><span style="color: #BBB"> </span><span style="color: #4070A0">gcr.io/distroless/static-debian12:nonroot</span>
+<span style="color: #007020; font-weight: bold">COPY</span><span style="color: #BBB"> </span>--from<span style="color: #666">=</span>build<span style="color: #BBB"> </span>/out/app<span style="color: #BBB"> </span>/app
+<span style="color: #007020; font-weight: bold">USER</span><span style="color: #BBB"> </span><span style="color: #4070A0">nonroot</span>
+<span style="color: #007020; font-weight: bold">EXPOSE</span><span style="color: #BBB"> </span><span style="color: #4070A0">8080</span>
+<span style="color: #007020; font-weight: bold">ENTRYPOINT</span><span style="color: #BBB"> </span>[<span style="color: #4070A0">"/app"</span>]
+</code></pre></div>
+
+<p>Result: single ~15 MB static binary image. No libc, no shell.</p>
+<h3 id="23-production-docker-composeyml">2.3 Production <code>docker-compose.yml</code></h3>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code><span style="color: #062873; font-weight: bold">services</span>:
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">api</span>:
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">image</span>:<span style="color: #BBB"> </span>ghcr.io/acme/api:${API_TAG:?API_TAG required}
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">restart</span>:<span style="color: #BBB"> </span>unless-stopped<span style="color: #BBB">                 </span><span style="color: #60A0B0; font-style: italic"># not 'always' — allows manual stop</span>
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">read_only</span>:<span style="color: #BBB"> </span>true<span style="color: #BBB">                         </span><span style="color: #60A0B0; font-style: italic"># root fs immutable</span>
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">tmpfs</span>:<span style="color: #BBB"> </span>[<span style="color: #BBB"> </span><span style="color: #BB60D5">/tmp</span><span style="color: #BBB"> </span>]<span style="color: #BBB">                         </span><span style="color: #60A0B0; font-style: italic"># writable scratch in RAM</span>
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">cap_drop</span>:<span style="color: #BBB"> </span>[<span style="color: #BBB"> </span><span style="color: #BB60D5">ALL</span><span style="color: #BBB"> </span>]
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">cap_add</span>:<span style="color: #BBB"> </span>[<span style="color: #BBB"> </span><span style="color: #BB60D5">NET_BIND_SERVICE</span><span style="color: #BBB"> </span>]<span style="color: #BBB">           </span><span style="color: #60A0B0; font-style: italic"># only what's needed</span>
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">security_opt</span>:<span style="color: #BBB"> </span>[<span style="color: #BBB"> </span><span style="color: #4070A0">"no-new-privileges:true"</span><span style="color: #BBB"> </span>]
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">user</span>:<span style="color: #BBB"> </span><span style="color: #4070A0">"10001:10001"</span>
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">environment</span>:
+<span style="color: #BBB">      </span><span style="color: #062873; font-weight: bold">DB_HOST</span>:<span style="color: #BBB"> </span>db
+<span style="color: #BBB">      </span><span style="color: #062873; font-weight: bold">DB_USER</span>:<span style="color: #BBB"> </span>app
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">env_file</span>:<span style="color: #BBB"> </span>.env.secret<span style="color: #BBB">                   </span><span style="color: #60A0B0; font-style: italic"># chmod 600 on host</span>
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">depends_on</span>:
+<span style="color: #BBB">      </span><span style="color: #062873; font-weight: bold">db</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> condition</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">service_healthy</span><span style="color: #BBB"> </span>}<span style="color: #BBB">    </span><span style="color: #60A0B0; font-style: italic"># wait for healthcheck, not just 'started'</span>
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">healthcheck</span>:
+<span style="color: #BBB">      </span><span style="color: #062873; font-weight: bold">test</span>:<span style="color: #BBB"> </span>[<span style="color: #4070A0">"CMD"</span>,<span style="color: #BBB"> </span><span style="color: #4070A0">"wget"</span>,<span style="color: #BBB"> </span><span style="color: #4070A0">"-qO-"</span>,<span style="color: #BBB"> </span><span style="color: #4070A0">"http://127.0.0.1:8080/readyz"</span>]
+<span style="color: #BBB">      </span><span style="color: #062873; font-weight: bold">interval</span>:<span style="color: #BBB"> </span>10s
+<span style="color: #BBB">      </span><span style="color: #062873; font-weight: bold">timeout</span>:<span style="color: #BBB"> </span>2s
+<span style="color: #BBB">      </span><span style="color: #062873; font-weight: bold">retries</span>:<span style="color: #BBB"> </span>3
+<span style="color: #BBB">      </span><span style="color: #062873; font-weight: bold">start_period</span>:<span style="color: #BBB"> </span>15s<span style="color: #BBB">                     </span><span style="color: #60A0B0; font-style: italic"># warmup grace</span>
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">deploy</span>:
+<span style="color: #BBB">      </span><span style="color: #062873; font-weight: bold">resources</span>:
+<span style="color: #BBB">        </span><span style="color: #062873; font-weight: bold">limits</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> cpus</span>:<span style="color: #BBB"> </span><span style="color: #4070A0">'1.0'</span>,<span style="color: #062873; font-weight: bold"> memory</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">512M</span><span style="color: #BBB"> </span>}
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">logging</span>:
+<span style="color: #BBB">      </span><span style="color: #062873; font-weight: bold">driver</span>:<span style="color: #BBB"> </span>json-file
+<span style="color: #BBB">      </span><span style="color: #062873; font-weight: bold">options</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> max-size</span>:<span style="color: #BBB"> </span><span style="color: #4070A0">"20m"</span>,<span style="color: #062873; font-weight: bold"> max-file</span>:<span style="color: #BBB"> </span><span style="color: #4070A0">"5"</span><span style="color: #BBB"> </span>}<span style="color: #BBB">    </span><span style="color: #60A0B0; font-style: italic"># cap log disk usage</span>
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">networks</span>:<span style="color: #BBB"> </span>[<span style="color: #BBB"> </span><span style="color: #BB60D5">app</span><span style="color: #BBB"> </span>]
+
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">db</span>:
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">image</span>:<span style="color: #BBB"> </span>postgres:16
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">environment</span>:
+<span style="color: #BBB">      </span><span style="color: #062873; font-weight: bold">POSTGRES_PASSWORD_FILE</span>:<span style="color: #BBB"> </span>/run/secrets/pg_pw<span style="color: #BBB">   </span><span style="color: #60A0B0; font-style: italic"># file, not env</span>
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">secrets</span>:<span style="color: #BBB"> </span>[<span style="color: #BBB"> </span><span style="color: #BB60D5">pg_pw</span><span style="color: #BBB"> </span>]
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">volumes</span>:
+<span style="color: #BBB">      </span>-<span style="color: #BBB"> </span>pgdata:/var/lib/postgresql/data
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">healthcheck</span>:
+<span style="color: #BBB">      </span><span style="color: #062873; font-weight: bold">test</span>:<span style="color: #BBB"> </span>[<span style="color: #4070A0">"CMD-SHELL"</span>,<span style="color: #BBB"> </span><span style="color: #4070A0">"pg_isready</span><span style="color: #BB60D5"> </span><span style="color: #4070A0">-U</span><span style="color: #BB60D5"> </span><span style="color: #4070A0">postgres"</span>]
+<span style="color: #BBB">      </span><span style="color: #062873; font-weight: bold">interval</span>:<span style="color: #BBB"> </span>10s
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">networks</span>:<span style="color: #BBB"> </span>[<span style="color: #BBB"> </span><span style="color: #BB60D5">app</span><span style="color: #BBB"> </span>]
+
+<span style="color: #062873; font-weight: bold">volumes</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> pgdata</span>:<span style="color: #BBB"> </span>{}<span style="color: #BBB"> </span>}
+<span style="color: #062873; font-weight: bold">networks</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> app</span>:<span style="color: #BBB"> </span>{}<span style="color: #BBB"> </span>}
+<span style="color: #062873; font-weight: bold">secrets</span>:
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">pg_pw</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> file</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">./secrets/pg_pw.txt</span><span style="color: #BBB"> </span>}<span style="color: #BBB">      </span><span style="color: #60A0B0; font-style: italic"># file managed outside git</span>
+</code></pre></div>
+
+<h3 id="24-kubernetes-deployment-service-hpa-pdb-networkpolicy-one-app">2.4 Kubernetes — Deployment + Service + HPA + PDB + NetworkPolicy (one app)</h3>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code><span style="color: #60A0B0; font-style: italic"># namespace + SA (least privilege)</span>
+<span style="color: #062873; font-weight: bold">apiVersion</span>:<span style="color: #BBB"> </span>v1
+<span style="color: #062873; font-weight: bold">kind</span>:<span style="color: #BBB"> </span>Namespace
+<span style="color: #062873; font-weight: bold">metadata</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> name</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">orders</span>,<span style="color: #062873; font-weight: bold"> labels</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> istio-injection</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">enabled</span><span style="color: #BBB"> </span>}<span style="color: #BBB"> </span>}
+<span style="color: #0E84B5; font-weight: bold">---</span>
+<span style="color: #062873; font-weight: bold">apiVersion</span>:<span style="color: #BBB"> </span>v1
+<span style="color: #062873; font-weight: bold">kind</span>:<span style="color: #BBB"> </span>ServiceAccount
+<span style="color: #062873; font-weight: bold">metadata</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> name</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">orders-api</span>,<span style="color: #062873; font-weight: bold"> namespace</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">orders</span><span style="color: #BBB"> </span>}
+<span style="color: #062873; font-weight: bold">automountServiceAccountToken</span>:<span style="color: #BBB"> </span>false<span style="color: #BBB">      </span><span style="color: #60A0B0; font-style: italic"># no token mounted unless needed</span>
+<span style="color: #0E84B5; font-weight: bold">---</span>
+<span style="color: #60A0B0; font-style: italic"># Deployment</span>
+<span style="color: #062873; font-weight: bold">apiVersion</span>:<span style="color: #BBB"> </span>apps/v1
+<span style="color: #062873; font-weight: bold">kind</span>:<span style="color: #BBB"> </span>Deployment
+<span style="color: #062873; font-weight: bold">metadata</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> name</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">api</span>,<span style="color: #062873; font-weight: bold"> namespace</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">orders</span>,<span style="color: #062873; font-weight: bold"> labels</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> app</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">api</span><span style="color: #BBB"> </span>}<span style="color: #BBB"> </span>}
+<span style="color: #062873; font-weight: bold">spec</span>:
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">replicas</span>:<span style="color: #BBB"> </span>3
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">revisionHistoryLimit</span>:<span style="color: #BBB"> </span>5
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">strategy</span>:
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">type</span>:<span style="color: #BBB"> </span>RollingUpdate
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">rollingUpdate</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> maxSurge</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">25%</span>,<span style="color: #062873; font-weight: bold"> maxUnavailable</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">0</span><span style="color: #BBB"> </span>}<span style="color: #BBB">   </span><span style="color: #60A0B0; font-style: italic"># zero-downtime</span>
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">selector</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> matchLabels</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> app</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">api</span><span style="color: #BBB"> </span>}<span style="color: #BBB"> </span>}
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">template</span>:
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">metadata</span>:
+<span style="color: #BBB">      </span><span style="color: #062873; font-weight: bold">labels</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> app</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">api</span><span style="color: #BBB"> </span>}
+<span style="color: #BBB">      </span><span style="color: #062873; font-weight: bold">annotations</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> prometheus.io/scrape</span>:<span style="color: #BBB"> </span><span style="color: #4070A0">"true"</span>,<span style="color: #062873; font-weight: bold"> prometheus.io/port</span>:<span style="color: #BBB"> </span><span style="color: #4070A0">"9090"</span><span style="color: #BBB"> </span>}
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">spec</span>:
+<span style="color: #BBB">      </span><span style="color: #062873; font-weight: bold">serviceAccountName</span>:<span style="color: #BBB"> </span>orders-api
+<span style="color: #BBB">      </span><span style="color: #062873; font-weight: bold">terminationGracePeriodSeconds</span>:<span style="color: #BBB"> </span>45<span style="color: #BBB">     </span><span style="color: #60A0B0; font-style: italic"># &gt; preStop + app drain time</span>
+<span style="color: #BBB">      </span><span style="color: #062873; font-weight: bold">topologySpreadConstraints</span>:<span style="color: #BBB">            </span><span style="color: #60A0B0; font-style: italic"># spread across AZs</span>
+<span style="color: #BBB">        </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">maxSkew</span>:<span style="color: #BBB"> </span>1
+<span style="color: #BBB">          </span><span style="color: #062873; font-weight: bold">topologyKey</span>:<span style="color: #BBB"> </span>topology.kubernetes.io/zone
+<span style="color: #BBB">          </span><span style="color: #062873; font-weight: bold">whenUnsatisfiable</span>:<span style="color: #BBB"> </span>ScheduleAnyway
+<span style="color: #BBB">          </span><span style="color: #062873; font-weight: bold">labelSelector</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> matchLabels</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> app</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">api</span><span style="color: #BBB"> </span>}<span style="color: #BBB"> </span>}
+<span style="color: #BBB">      </span><span style="color: #062873; font-weight: bold">containers</span>:
+<span style="color: #BBB">        </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">name</span>:<span style="color: #BBB"> </span>api
+<span style="color: #BBB">          </span><span style="color: #062873; font-weight: bold">image</span>:<span style="color: #BBB"> </span>ghcr.io/acme/orders-api@sha256:&lt;digest&gt;<span style="color: #BBB">   </span><span style="color: #60A0B0; font-style: italic"># pin by digest</span>
+<span style="color: #BBB">          </span><span style="color: #062873; font-weight: bold">imagePullPolicy</span>:<span style="color: #BBB"> </span>IfNotPresent
+<span style="color: #BBB">          </span><span style="color: #062873; font-weight: bold">ports</span>:
+<span style="color: #BBB">            </span>-<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> name</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">http</span>,<span style="color: #062873; font-weight: bold"> containerPort</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">8080</span><span style="color: #BBB"> </span>}
+<span style="color: #BBB">            </span>-<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> name</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">metrics</span>,<span style="color: #062873; font-weight: bold"> containerPort</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">9090</span><span style="color: #BBB"> </span>}
+<span style="color: #BBB">          </span><span style="color: #062873; font-weight: bold">resources</span>:
+<span style="color: #BBB">            </span><span style="color: #062873; font-weight: bold">requests</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> cpu</span>:<span style="color: #BBB"> </span><span style="color: #4070A0">"100m"</span>,<span style="color: #062873; font-weight: bold"> memory</span>:<span style="color: #BBB"> </span><span style="color: #4070A0">"256Mi"</span><span style="color: #BBB"> </span>}<span style="color: #BBB">     </span><span style="color: #60A0B0; font-style: italic"># scheduler uses requests</span>
+<span style="color: #BBB">            </span><span style="color: #062873; font-weight: bold">limits</span>:<span style="color: #BBB">   </span>{<span style="color: #062873; font-weight: bold"> cpu</span>:<span style="color: #BBB"> </span><span style="color: #4070A0">"1000m"</span>,<span style="color: #062873; font-weight: bold"> memory</span>:<span style="color: #BBB"> </span><span style="color: #4070A0">"512Mi"</span><span style="color: #BBB"> </span>}<span style="color: #BBB">    </span><span style="color: #60A0B0; font-style: italic"># cgroup cap</span>
+<span style="color: #BBB">          </span><span style="color: #062873; font-weight: bold">env</span>:
+<span style="color: #BBB">            </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">name</span>:<span style="color: #BBB"> </span>DB_URL
+<span style="color: #BBB">              </span><span style="color: #062873; font-weight: bold">valueFrom</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> secretKeyRef</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> name</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">db</span>,<span style="color: #062873; font-weight: bold"> key</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">url</span><span style="color: #BBB"> </span>}<span style="color: #BBB"> </span>}
+<span style="color: #BBB">          </span><span style="color: #062873; font-weight: bold">startupProbe</span>:<span style="color: #BBB">                     </span><span style="color: #60A0B0; font-style: italic"># protects slow boots from liveness kills</span>
+<span style="color: #BBB">            </span><span style="color: #062873; font-weight: bold">httpGet</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> path</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">/livez</span>,<span style="color: #062873; font-weight: bold"> port</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">8080</span><span style="color: #BBB"> </span>}
+<span style="color: #BBB">            </span><span style="color: #062873; font-weight: bold">failureThreshold</span>:<span style="color: #BBB"> </span>30
+<span style="color: #BBB">            </span><span style="color: #062873; font-weight: bold">periodSeconds</span>:<span style="color: #BBB"> </span>5
+<span style="color: #BBB">          </span><span style="color: #062873; font-weight: bold">readinessProbe</span>:
+<span style="color: #BBB">            </span><span style="color: #062873; font-weight: bold">httpGet</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> path</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">/readyz</span>,<span style="color: #062873; font-weight: bold"> port</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">8080</span><span style="color: #BBB"> </span>}
+<span style="color: #BBB">            </span><span style="color: #062873; font-weight: bold">periodSeconds</span>:<span style="color: #BBB"> </span>5
+<span style="color: #BBB">            </span><span style="color: #062873; font-weight: bold">failureThreshold</span>:<span style="color: #BBB"> </span>3
+<span style="color: #BBB">          </span><span style="color: #062873; font-weight: bold">livenessProbe</span>:
+<span style="color: #BBB">            </span><span style="color: #062873; font-weight: bold">httpGet</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> path</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">/livez</span>,<span style="color: #062873; font-weight: bold"> port</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">8080</span><span style="color: #BBB"> </span>}
+<span style="color: #BBB">            </span><span style="color: #062873; font-weight: bold">periodSeconds</span>:<span style="color: #BBB"> </span>10
+<span style="color: #BBB">            </span><span style="color: #062873; font-weight: bold">failureThreshold</span>:<span style="color: #BBB"> </span>3
+<span style="color: #BBB">          </span><span style="color: #062873; font-weight: bold">lifecycle</span>:
+<span style="color: #BBB">            </span><span style="color: #062873; font-weight: bold">preStop</span>:<span style="color: #BBB">                        </span><span style="color: #60A0B0; font-style: italic"># drain: let LB deregister BEFORE process dies</span>
+<span style="color: #BBB">              </span><span style="color: #062873; font-weight: bold">exec</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> command</span>:<span style="color: #BBB"> </span>[<span style="color: #4070A0">"/bin/sh"</span>,<span style="color: #4070A0">"-c"</span>,<span style="color: #4070A0">"sleep</span><span style="color: #BB60D5"> </span><span style="color: #4070A0">15"</span>]<span style="color: #BBB"> </span>}
+<span style="color: #BBB">          </span><span style="color: #062873; font-weight: bold">securityContext</span>:
+<span style="color: #BBB">            </span><span style="color: #062873; font-weight: bold">runAsNonRoot</span>:<span style="color: #BBB"> </span>true
+<span style="color: #BBB">            </span><span style="color: #062873; font-weight: bold">runAsUser</span>:<span style="color: #BBB"> </span>10001
+<span style="color: #BBB">            </span><span style="color: #062873; font-weight: bold">readOnlyRootFilesystem</span>:<span style="color: #BBB"> </span>true
+<span style="color: #BBB">            </span><span style="color: #062873; font-weight: bold">allowPrivilegeEscalation</span>:<span style="color: #BBB"> </span>false
+<span style="color: #BBB">            </span><span style="color: #062873; font-weight: bold">capabilities</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> drop</span>:<span style="color: #BBB"> </span>[<span style="color: #BBB"> </span><span style="color: #4070A0">"ALL"</span><span style="color: #BBB"> </span>]<span style="color: #BBB"> </span>}
+<span style="color: #BBB">            </span><span style="color: #062873; font-weight: bold">seccompProfile</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> type</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">RuntimeDefault</span><span style="color: #BBB"> </span>}
+<span style="color: #BBB">          </span><span style="color: #062873; font-weight: bold">volumeMounts</span>:
+<span style="color: #BBB">            </span>-<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> name</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">tmp</span>,<span style="color: #062873; font-weight: bold"> mountPath</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">/tmp</span><span style="color: #BBB"> </span>}
+<span style="color: #BBB">      </span><span style="color: #062873; font-weight: bold">volumes</span>:
+<span style="color: #BBB">        </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">name</span>:<span style="color: #BBB"> </span>tmp
+<span style="color: #BBB">          </span><span style="color: #062873; font-weight: bold">emptyDir</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> medium</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">Memory</span>,<span style="color: #062873; font-weight: bold"> sizeLimit</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">64Mi</span><span style="color: #BBB"> </span>}
+<span style="color: #0E84B5; font-weight: bold">---</span>
+<span style="color: #60A0B0; font-style: italic"># Service</span>
+<span style="color: #062873; font-weight: bold">apiVersion</span>:<span style="color: #BBB"> </span>v1
+<span style="color: #062873; font-weight: bold">kind</span>:<span style="color: #BBB"> </span>Service
+<span style="color: #062873; font-weight: bold">metadata</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> name</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">api</span>,<span style="color: #062873; font-weight: bold"> namespace</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">orders</span><span style="color: #BBB"> </span>}
+<span style="color: #062873; font-weight: bold">spec</span>:
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">selector</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> app</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">api</span><span style="color: #BBB"> </span>}
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">ports</span>:<span style="color: #BBB"> </span>[<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> name</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">http</span>,<span style="color: #062873; font-weight: bold"> port</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">80</span>,<span style="color: #062873; font-weight: bold"> targetPort</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">http</span><span style="color: #BBB"> </span>}<span style="color: #BBB"> </span>]
+<span style="color: #0E84B5; font-weight: bold">---</span>
+<span style="color: #60A0B0; font-style: italic"># PDB — protect availability during voluntary disruptions (drain, upgrade)</span>
+<span style="color: #062873; font-weight: bold">apiVersion</span>:<span style="color: #BBB"> </span>policy/v1
+<span style="color: #062873; font-weight: bold">kind</span>:<span style="color: #BBB"> </span>PodDisruptionBudget
+<span style="color: #062873; font-weight: bold">metadata</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> name</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">api</span>,<span style="color: #062873; font-weight: bold"> namespace</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">orders</span><span style="color: #BBB"> </span>}
+<span style="color: #062873; font-weight: bold">spec</span>:
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">minAvailable</span>:<span style="color: #BBB"> </span>2
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">selector</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> matchLabels</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> app</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">api</span><span style="color: #BBB"> </span>}<span style="color: #BBB"> </span>}
+<span style="color: #0E84B5; font-weight: bold">---</span>
+<span style="color: #60A0B0; font-style: italic"># HPA on CPU + custom RPS metric</span>
+<span style="color: #062873; font-weight: bold">apiVersion</span>:<span style="color: #BBB"> </span>autoscaling/v2
+<span style="color: #062873; font-weight: bold">kind</span>:<span style="color: #BBB"> </span>HorizontalPodAutoscaler
+<span style="color: #062873; font-weight: bold">metadata</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> name</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">api</span>,<span style="color: #062873; font-weight: bold"> namespace</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">orders</span><span style="color: #BBB"> </span>}
+<span style="color: #062873; font-weight: bold">spec</span>:
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">scaleTargetRef</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> apiVersion</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">apps/v1</span>,<span style="color: #062873; font-weight: bold"> kind</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">Deployment</span>,<span style="color: #062873; font-weight: bold"> name</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">api</span><span style="color: #BBB"> </span>}
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">minReplicas</span>:<span style="color: #BBB"> </span>3
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">maxReplicas</span>:<span style="color: #BBB"> </span>30
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">behavior</span>:
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">scaleDown</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> stabilizationWindowSeconds</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">300</span><span style="color: #BBB"> </span>}<span style="color: #BBB">   </span><span style="color: #60A0B0; font-style: italic"># anti-flap</span>
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">metrics</span>:
+<span style="color: #BBB">    </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">type</span>:<span style="color: #BBB"> </span>Resource
+<span style="color: #BBB">      </span><span style="color: #062873; font-weight: bold">resource</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> name</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">cpu</span>,<span style="color: #062873; font-weight: bold"> target</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> type</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">Utilization</span>,<span style="color: #062873; font-weight: bold"> averageUtilization</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">70</span><span style="color: #BBB"> </span>}<span style="color: #BBB"> </span>}
+<span style="color: #BBB">    </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">type</span>:<span style="color: #BBB"> </span>Pods
+<span style="color: #BBB">      </span><span style="color: #062873; font-weight: bold">pods</span>:
+<span style="color: #BBB">        </span><span style="color: #062873; font-weight: bold">metric</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> name</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">http_requests_per_second</span><span style="color: #BBB"> </span>}
+<span style="color: #BBB">        </span><span style="color: #062873; font-weight: bold">target</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> type</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">AverageValue</span>,<span style="color: #062873; font-weight: bold"> averageValue</span>:<span style="color: #BBB"> </span><span style="color: #4070A0">"100"</span><span style="color: #BBB"> </span>}
+<span style="color: #0E84B5; font-weight: bold">---</span>
+<span style="color: #60A0B0; font-style: italic"># NetworkPolicy — default deny + explicit allows</span>
+<span style="color: #062873; font-weight: bold">apiVersion</span>:<span style="color: #BBB"> </span>networking.k8s.io/v1
+<span style="color: #062873; font-weight: bold">kind</span>:<span style="color: #BBB"> </span>NetworkPolicy
+<span style="color: #062873; font-weight: bold">metadata</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> name</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">api</span>,<span style="color: #062873; font-weight: bold"> namespace</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">orders</span><span style="color: #BBB"> </span>}
+<span style="color: #062873; font-weight: bold">spec</span>:
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">podSelector</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> matchLabels</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> app</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">api</span><span style="color: #BBB"> </span>}<span style="color: #BBB"> </span>}
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">policyTypes</span>:<span style="color: #BBB"> </span>[<span style="color: #BBB"> </span><span style="color: #BB60D5">Ingress</span>,<span style="color: #BBB"> </span><span style="color: #BB60D5">Egress</span><span style="color: #BBB"> </span>]
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">ingress</span>:
+<span style="color: #BBB">    </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">from</span>:
+<span style="color: #BBB">        </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">namespaceSelector</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> matchLabels</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> name</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">ingress-nginx</span><span style="color: #BBB"> </span>}<span style="color: #BBB"> </span>}
+<span style="color: #BBB">      </span><span style="color: #062873; font-weight: bold">ports</span>:<span style="color: #BBB"> </span>[<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> port</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">8080</span>,<span style="color: #062873; font-weight: bold"> protocol</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">TCP</span><span style="color: #BBB"> </span>}<span style="color: #BBB"> </span>]
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">egress</span>:
+<span style="color: #BBB">    </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">to</span>:<span style="color: #BBB"> </span>[<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> namespaceSelector</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> matchLabels</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> name</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">kube-system</span><span style="color: #BBB"> </span>}<span style="color: #BBB"> </span>},<span style="color: #062873; font-weight: bold"> podSelector</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> matchLabels</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> k8s-app</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">kube-dns</span><span style="color: #BBB"> </span>}<span style="color: #BBB"> </span>}<span style="color: #BBB"> </span>}<span style="color: #BBB"> </span>]
+<span style="color: #BBB">      </span><span style="color: #062873; font-weight: bold">ports</span>:<span style="color: #BBB"> </span>[<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> port</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">53</span>,<span style="color: #062873; font-weight: bold"> protocol</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">UDP</span><span style="color: #BBB"> </span>},<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> port</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">53</span>,<span style="color: #062873; font-weight: bold"> protocol</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">TCP</span><span style="color: #BBB"> </span>}<span style="color: #BBB"> </span>]
+<span style="color: #BBB">    </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">to</span>:<span style="color: #BBB"> </span>[<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> podSelector</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> matchLabels</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> app</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">postgres</span><span style="color: #BBB"> </span>}<span style="color: #BBB"> </span>}<span style="color: #BBB"> </span>}<span style="color: #BBB"> </span>]
+<span style="color: #BBB">      </span><span style="color: #062873; font-weight: bold">ports</span>:<span style="color: #BBB"> </span>[<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> port</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">5432</span>,<span style="color: #062873; font-weight: bold"> protocol</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">TCP</span><span style="color: #BBB"> </span>}<span style="color: #BBB"> </span>]
+</code></pre></div>
+
+<h3 id="25-statefulset-postgresql-with-stable-storage-headless-service">2.5 StatefulSet — PostgreSQL with stable storage + headless service</h3>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code><span style="color: #062873; font-weight: bold">apiVersion</span>:<span style="color: #BBB"> </span>v1
+<span style="color: #062873; font-weight: bold">kind</span>:<span style="color: #BBB"> </span>Service
+<span style="color: #062873; font-weight: bold">metadata</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> name</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">pg</span>,<span style="color: #062873; font-weight: bold"> namespace</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">data</span><span style="color: #BBB"> </span>}
+<span style="color: #062873; font-weight: bold">spec</span>:
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">clusterIP</span>:<span style="color: #BBB"> </span>None<span style="color: #BBB">                            </span><span style="color: #60A0B0; font-style: italic"># headless → DNS returns pod IPs</span>
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">selector</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> app</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">pg</span><span style="color: #BBB"> </span>}
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">ports</span>:<span style="color: #BBB"> </span>[<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> port</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">5432</span><span style="color: #BBB"> </span>}<span style="color: #BBB"> </span>]
+<span style="color: #0E84B5; font-weight: bold">---</span>
+<span style="color: #062873; font-weight: bold">apiVersion</span>:<span style="color: #BBB"> </span>apps/v1
+<span style="color: #062873; font-weight: bold">kind</span>:<span style="color: #BBB"> </span>StatefulSet
+<span style="color: #062873; font-weight: bold">metadata</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> name</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">pg</span>,<span style="color: #062873; font-weight: bold"> namespace</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">data</span><span style="color: #BBB"> </span>}
+<span style="color: #062873; font-weight: bold">spec</span>:
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">serviceName</span>:<span style="color: #BBB"> </span>pg
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">replicas</span>:<span style="color: #BBB"> </span>3
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">podManagementPolicy</span>:<span style="color: #BBB"> </span>OrderedReady<span style="color: #BBB">          </span><span style="color: #60A0B0; font-style: italic"># pg-0 ready before pg-1 starts</span>
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">selector</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> matchLabels</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> app</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">pg</span><span style="color: #BBB"> </span>}<span style="color: #BBB"> </span>}
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">template</span>:
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">metadata</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> labels</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> app</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">pg</span><span style="color: #BBB"> </span>}<span style="color: #BBB"> </span>}
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">spec</span>:
+<span style="color: #BBB">      </span><span style="color: #062873; font-weight: bold">terminationGracePeriodSeconds</span>:<span style="color: #BBB"> </span>60
+<span style="color: #BBB">      </span><span style="color: #062873; font-weight: bold">containers</span>:
+<span style="color: #BBB">        </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">name</span>:<span style="color: #BBB"> </span>pg
+<span style="color: #BBB">          </span><span style="color: #062873; font-weight: bold">image</span>:<span style="color: #BBB"> </span>postgres:16
+<span style="color: #BBB">          </span><span style="color: #062873; font-weight: bold">env</span>:
+<span style="color: #BBB">            </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">name</span>:<span style="color: #BBB"> </span>POD_NAME
+<span style="color: #BBB">              </span><span style="color: #062873; font-weight: bold">valueFrom</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> fieldRef</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> fieldPath</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">metadata.name</span><span style="color: #BBB"> </span>}<span style="color: #BBB"> </span>}
+<span style="color: #BBB">          </span><span style="color: #062873; font-weight: bold">volumeMounts</span>:<span style="color: #BBB"> </span>[<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> name</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">data</span>,<span style="color: #062873; font-weight: bold"> mountPath</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">/var/lib/postgresql/data</span><span style="color: #BBB"> </span>}<span style="color: #BBB"> </span>]
+<span style="color: #BBB">          </span><span style="color: #062873; font-weight: bold">readinessProbe</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> exec</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> command</span>:<span style="color: #BBB"> </span>[<span style="color: #4070A0">"pg_isready"</span>,<span style="color: #4070A0">"-U"</span>,<span style="color: #4070A0">"postgres"</span>]<span style="color: #BBB"> </span>},<span style="color: #062873; font-weight: bold"> periodSeconds</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">5</span><span style="color: #BBB"> </span>}
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">volumeClaimTemplates</span>:
+<span style="color: #BBB">    </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">metadata</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> name</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">data</span><span style="color: #BBB"> </span>}
+<span style="color: #BBB">      </span><span style="color: #062873; font-weight: bold">spec</span>:
+<span style="color: #BBB">        </span><span style="color: #062873; font-weight: bold">accessModes</span>:<span style="color: #BBB"> </span>[<span style="color: #BBB"> </span><span style="color: #BB60D5">ReadWriteOnce</span><span style="color: #BBB"> </span>]
+<span style="color: #BBB">        </span><span style="color: #062873; font-weight: bold">storageClassName</span>:<span style="color: #BBB"> </span>gp3-retain<span style="color: #BBB">          </span><span style="color: #60A0B0; font-style: italic"># StorageClass with reclaimPolicy: Retain</span>
+<span style="color: #BBB">        </span><span style="color: #062873; font-weight: bold">resources</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> requests</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> storage</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">100Gi</span><span style="color: #BBB"> </span>}<span style="color: #BBB"> </span>}
+</code></pre></div>
+
+<h3 id="26-ingress-with-tls-via-cert-manager-rate-limit-annotation">2.6 Ingress with TLS via Cert-Manager + rate-limit annotation</h3>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code><span style="color: #062873; font-weight: bold">apiVersion</span>:<span style="color: #BBB"> </span>cert-manager.io/v1
+<span style="color: #062873; font-weight: bold">kind</span>:<span style="color: #BBB"> </span>ClusterIssuer
+<span style="color: #062873; font-weight: bold">metadata</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> name</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">letsencrypt</span><span style="color: #BBB"> </span>}
+<span style="color: #062873; font-weight: bold">spec</span>:
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">acme</span>:
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">server</span>:<span style="color: #BBB"> </span>https://acme-v02.api.letsencrypt.org/directory
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">email</span>:<span style="color: #BBB"> </span>platform@acme.io
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">privateKeySecretRef</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> name</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">le-key</span><span style="color: #BBB"> </span>}
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">solvers</span>:<span style="color: #BBB"> </span>[<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> http01</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> ingress</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> class</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">nginx</span><span style="color: #BBB"> </span>}<span style="color: #BBB"> </span>}<span style="color: #BBB"> </span>}<span style="color: #BBB"> </span>]
+<span style="color: #0E84B5; font-weight: bold">---</span>
+<span style="color: #062873; font-weight: bold">apiVersion</span>:<span style="color: #BBB"> </span>networking.k8s.io/v1
+<span style="color: #062873; font-weight: bold">kind</span>:<span style="color: #BBB"> </span>Ingress
+<span style="color: #062873; font-weight: bold">metadata</span>:
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">name</span>:<span style="color: #BBB"> </span>api
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">namespace</span>:<span style="color: #BBB"> </span>orders
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">annotations</span>:
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">cert-manager.io/cluster-issuer</span>:<span style="color: #BBB"> </span>letsencrypt
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">nginx.ingress.kubernetes.io/limit-rps</span>:<span style="color: #BBB"> </span><span style="color: #4070A0">"50"</span>
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">nginx.ingress.kubernetes.io/proxy-body-size</span>:<span style="color: #BBB"> </span><span style="color: #4070A0">"2m"</span>
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">nginx.ingress.kubernetes.io/ssl-redirect</span>:<span style="color: #BBB"> </span><span style="color: #4070A0">"true"</span>
+<span style="color: #062873; font-weight: bold">spec</span>:
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">ingressClassName</span>:<span style="color: #BBB"> </span>nginx
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">tls</span>:<span style="color: #BBB"> </span>[<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> hosts</span>:<span style="color: #BBB"> </span>[<span style="color: #BBB"> </span><span style="color: #BB60D5">api.example.com</span><span style="color: #BBB"> </span>],<span style="color: #062873; font-weight: bold"> secretName</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">api-tls</span><span style="color: #BBB"> </span>}<span style="color: #BBB"> </span>]
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">rules</span>:
+<span style="color: #BBB">    </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">host</span>:<span style="color: #BBB"> </span>api.example.com
+<span style="color: #BBB">      </span><span style="color: #062873; font-weight: bold">http</span>:
+<span style="color: #BBB">        </span><span style="color: #062873; font-weight: bold">paths</span>:
+<span style="color: #BBB">          </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">path</span>:<span style="color: #BBB"> </span>/
+<span style="color: #BBB">            </span><span style="color: #062873; font-weight: bold">pathType</span>:<span style="color: #BBB"> </span>Prefix
+<span style="color: #BBB">            </span><span style="color: #062873; font-weight: bold">backend</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> service</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> name</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">api</span>,<span style="color: #062873; font-weight: bold"> port</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> number</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">80</span><span style="color: #BBB"> </span>}<span style="color: #BBB"> </span>}<span style="color: #BBB"> </span>}
+</code></pre></div>
+
+<h3 id="27-rbac-least-privilege-serviceaccount-for-a-controller">2.7 RBAC — least-privilege ServiceAccount for a controller</h3>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code><span style="color: #062873; font-weight: bold">apiVersion</span>:<span style="color: #BBB"> </span>v1
+<span style="color: #062873; font-weight: bold">kind</span>:<span style="color: #BBB"> </span>ServiceAccount
+<span style="color: #062873; font-weight: bold">metadata</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> name</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">queue-worker</span>,<span style="color: #062873; font-weight: bold"> namespace</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">jobs</span><span style="color: #BBB"> </span>}
+<span style="color: #0E84B5; font-weight: bold">---</span>
+<span style="color: #062873; font-weight: bold">apiVersion</span>:<span style="color: #BBB"> </span>rbac.authorization.k8s.io/v1
+<span style="color: #062873; font-weight: bold">kind</span>:<span style="color: #BBB"> </span>Role
+<span style="color: #062873; font-weight: bold">metadata</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> name</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">queue-worker</span>,<span style="color: #062873; font-weight: bold"> namespace</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">jobs</span><span style="color: #BBB"> </span>}
+<span style="color: #062873; font-weight: bold">rules</span>:
+<span style="color: #BBB">  </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">apiGroups</span>:<span style="color: #BBB"> </span>[<span style="color: #4070A0">""</span>]
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">resources</span>:<span style="color: #BBB"> </span>[<span style="color: #4070A0">"configmaps"</span>]
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">resourceNames</span>:<span style="color: #BBB"> </span>[<span style="color: #4070A0">"worker-config"</span>]<span style="color: #BBB">         </span><span style="color: #60A0B0; font-style: italic"># scope to the specific object</span>
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">verbs</span>:<span style="color: #BBB"> </span>[<span style="color: #4070A0">"get"</span>,<span style="color: #4070A0">"watch"</span>]
+<span style="color: #BBB">  </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">apiGroups</span>:<span style="color: #BBB"> </span>[<span style="color: #4070A0">"batch"</span>]
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">resources</span>:<span style="color: #BBB"> </span>[<span style="color: #4070A0">"jobs"</span>]
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">verbs</span>:<span style="color: #BBB"> </span>[<span style="color: #4070A0">"create"</span>,<span style="color: #4070A0">"get"</span>,<span style="color: #4070A0">"list"</span>,<span style="color: #4070A0">"watch"</span>]
+<span style="color: #0E84B5; font-weight: bold">---</span>
+<span style="color: #062873; font-weight: bold">apiVersion</span>:<span style="color: #BBB"> </span>rbac.authorization.k8s.io/v1
+<span style="color: #062873; font-weight: bold">kind</span>:<span style="color: #BBB"> </span>RoleBinding
+<span style="color: #062873; font-weight: bold">metadata</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> name</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">queue-worker</span>,<span style="color: #062873; font-weight: bold"> namespace</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">jobs</span><span style="color: #BBB"> </span>}
+<span style="color: #062873; font-weight: bold">subjects</span>:<span style="color: #BBB"> </span>[<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> kind</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">ServiceAccount</span>,<span style="color: #062873; font-weight: bold"> name</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">queue-worker</span>,<span style="color: #062873; font-weight: bold"> namespace</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">jobs</span><span style="color: #BBB"> </span>}<span style="color: #BBB"> </span>]
+<span style="color: #062873; font-weight: bold">roleRef</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> kind</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">Role</span>,<span style="color: #062873; font-weight: bold"> name</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">queue-worker</span>,<span style="color: #062873; font-weight: bold"> apiGroup</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">rbac.authorization.k8s.io</span><span style="color: #BBB"> </span>}
+</code></pre></div>
+
+<hr>
+<h2 id="3-tiered-scenario-based-interview-qa">3. Tiered Scenario-Based Interview Q&amp;A</h2>
+<h3 id="basic-foundational-20-questions">Basic — Foundational (20 Questions)</h3>
+<p><strong>Q1. What is a container?</strong>
+A process (or process tree) isolated with Linux namespaces + cgroups, running a packaged image. Not a VM — same host kernel, no hypervisor.</p>
+<p><strong>Q2. Difference between a VM and a container?</strong>
+VM virtualizes hardware, boots its own kernel (minutes). Container shares the host kernel, starts in milliseconds, 10–100× denser. VMs provide stronger isolation; containers are faster and lighter.</p>
+<p><strong>Q3. What is an image?</strong>
+A read-only, layered filesystem bundle plus metadata (entrypoint, env, labels). Defined by a Dockerfile and tagged (e.g. <code>nginx:1.25</code>).</p>
+<p><strong>Q4. What is a Dockerfile <code>ENTRYPOINT</code> vs <code>CMD</code>?</strong>
+<code>ENTRYPOINT</code> sets the command that always runs; <code>CMD</code> supplies default args to it. <code>docker run image foo</code> replaces <code>CMD</code>, not <code>ENTRYPOINT</code>.</p>
+<p><strong>Q5. What does <code>docker ps</code> show?</strong>
+Running containers. <code>docker ps -a</code> includes stopped. <code>docker ps --format</code> customizes output.</p>
+<p><strong>Q6. Difference between <code>docker stop</code> and <code>docker kill</code>?</strong>
+<code>stop</code> sends <code>SIGTERM</code>, waits (default 10 s), then <code>SIGKILL</code>. <code>kill</code> sends <code>SIGKILL</code> immediately.</p>
+<p><strong>Q7. How do you reduce an image's size?</strong>
+Multi-stage build, minimal base (alpine / distroless / scratch), <code>--no-install-recommends</code>, combine <code>RUN</code> layers, <code>.dockerignore</code> to exclude build junk, remove caches in the same layer.</p>
+<p><strong>Q8. What is a Kubernetes Pod?</strong>
+The smallest deployable unit: one or more containers sharing network namespace (same IP/ports) and storage. All containers in a pod run on the same node.</p>
+<p><strong>Q9. What is a Deployment?</strong>
+A controller that manages a ReplicaSet to maintain N identical pods and performs <strong>rolling updates</strong> when the template changes.</p>
+<p><strong>Q10. Difference between Deployment and StatefulSet?</strong>
+Deployments are for <strong>stateless</strong> workloads — pods are interchangeable. StatefulSets give <strong>stable identity</strong> (<code>web-0</code>), <strong>stable storage</strong> (per-pod PVC), and <strong>ordered</strong> rollout — for DBs, Kafka, Elasticsearch.</p>
+<p><strong>Q11. What is a Service?</strong>
+A stable virtual IP/DNS fronting a set of pods selected by labels. Clients call the Service; <code>kube-proxy</code> load-balances to healthy pods.</p>
+<p><strong>Q12. ClusterIP vs NodePort vs LoadBalancer?</strong>
+<code>ClusterIP</code> — internal only (default). <code>NodePort</code> — opens a port on every node that forwards to the service. <code>LoadBalancer</code> — provisions a cloud LB that targets the NodePort (or pod IPs via LB Controllers).</p>
+<p><strong>Q13. What is an Ingress?</strong>
+An L7 HTTP(S) router that terminates TLS and routes by host/path to Services. Needs an Ingress Controller (Nginx, Traefik, AWS LB Controller) to actually process rules.</p>
+<p><strong>Q14. What is a ConfigMap?</strong>
+A key-value object for non-sensitive config. Mounted as env vars or files into pods.</p>
+<p><strong>Q15. What is a Secret?</strong>
+Like a ConfigMap but for sensitive data. Stored base64-encoded in etcd; enable KMS envelope encryption to encrypt at rest.</p>
+<p><strong>Q16. What are requests and limits?</strong>
+<code>requests</code> = resources the scheduler reserves for the pod. <code>limits</code> = hard cap enforced by the kernel (OOMKill if memory exceeded; throttle if CPU exceeded).</p>
+<p><strong>Q17. What is <code>kubectl apply</code> vs <code>create</code>?</strong>
+<code>create</code> fails if the object exists. <code>apply</code> is declarative — creates or updates to match the manifest, tracking "last applied config" annotation. <code>apply --server-side</code> is the modern alternative (shared ownership via field managers).</p>
+<p><strong>Q18. What is a namespace?</strong>
+A logical partition of a cluster for scoping names, RBAC, quotas, and NetworkPolicies. Not a security boundary on its own.</p>
+<p><strong>Q19. What is RBAC in Kubernetes?</strong>
+Role-Based Access Control: <code>Role</code>/<code>ClusterRole</code> define permissions (verbs on resources), <code>RoleBinding</code>/<code>ClusterRoleBinding</code> grant them to subjects (Users, Groups, ServiceAccounts).</p>
+<p><strong>Q20. What is <code>kubectl logs</code>?</strong>
+Fetches stdout/stderr of a container. <code>-f</code> follows, <code>--previous</code> reads the last terminated instance (crucial for <code>CrashLoopBackOff</code>).</p>
+<hr>
+<h3 id="intermediate-implementation-security-optimization-20-questions">Intermediate — Implementation, Security &amp; Optimization (20 Questions)</h3>
+<p><strong>Q1. Why pin images by digest (<code>image@sha256:...</code>) instead of tag?</strong>
+Tags are mutable — <code>nginx:1.25</code> can be re-pushed. Digests are content-addressable → every pull is bit-identical. Prevents "it deployed yesterday but today the same manifest gives a different binary" bugs. Rebuild/re-tag flow owns the promotion; deploys should reference digest.</p>
+<p><strong>Q2. How do you achieve zero-downtime rolling updates?</strong>
+Deployment strategy <code>RollingUpdate</code> with <code>maxUnavailable: 0</code>, readiness probe backed by a real <code>/readyz</code>, <code>preStop</code> sleep ≥ 10 s to let Service endpoints drain before SIGTERM, <code>terminationGracePeriodSeconds &gt; preStop + in-flight request time</code>, and app that handles SIGTERM by stopping accept() and finishing in-flight requests.</p>
+<p><strong>Q3. Difference between liveness, readiness, and startup probes?</strong>
+- <strong>Startup</strong>: gates liveness/readiness until the app has booted (protects slow starts).
+- <strong>Readiness</strong>: removes pod from Service endpoints when failing. Don't exit the pod.
+- <strong>Liveness</strong>: restarts the pod when failing. Use sparingly — don't tie to external deps or you'll kill pods during a DB blip.</p>
+<p><strong>Q4. How do you enforce "no root containers" cluster-wide?</strong>
+Use <strong>Pod Security Admission</strong> at <code>restricted</code> level on the namespace label (<code>pod-security.kubernetes.io/enforce: restricted</code>), or Gatekeeper/Kyverno policies. In the pod: <code>securityContext.runAsNonRoot: true</code>, <code>runAsUser: 10001</code>, <code>allowPrivilegeEscalation: false</code>, <code>capabilities.drop: [ALL]</code>, <code>readOnlyRootFilesystem: true</code>.</p>
+<p><strong>Q5. How do you give a pod AWS/Azure cloud permissions securely?</strong>
+AWS: <strong>IRSA</strong> (IAM Roles for Service Accounts) or <strong>Pod Identity</strong> — OIDC-federated role assumption; pod SA → trust policy → role → short-lived STS. Azure: <strong>Workload Identity</strong> (federated between AAD app and K8s SA). Never mount static access keys.</p>
+<p><strong>Q6. What does <code>imagePullPolicy</code> do and what's the default?</strong>
+Controls when the kubelet pulls. <code>Always</code> pulls every start; <code>IfNotPresent</code> uses local if present; <code>Never</code> requires local. Default = <code>IfNotPresent</code> unless tag is <code>latest</code> (then <code>Always</code>). Prod should pin digest with <code>IfNotPresent</code>.</p>
+<p><strong>Q7. How does <code>kube-proxy</code> implement a Service?</strong>
+Watches the API for Endpoints, programs <strong>iptables</strong> (default) or <strong>IPVS</strong> rules on each node that DNAT the service ClusterIP to a pod IP. eBPF CNIs (Cilium) can replace kube-proxy entirely.</p>
+<p><strong>Q8. Explain CoreDNS in the cluster.</strong>
+A Deployment (usually 2+ replicas) exposing a ClusterIP (<code>10.96.0.10</code>) injected into every pod's <code>/etc/resolv.conf</code>. Resolves <code>svc.cluster.local</code>, forwards everything else to the upstream resolver. Common issue: <code>ndots: 5</code> causing excessive lookups on external domains — fix with <code>dnsConfig</code> or FQDNs.</p>
+<p><strong>Q9. Difference between Volume types <code>emptyDir</code>, <code>hostPath</code>, <code>PVC</code>?</strong>
+- <code>emptyDir</code> — ephemeral scratch, lost on pod delete; can live in RAM (<code>medium: Memory</code>).
+- <code>hostPath</code> — mounts a host directory. Breaks scheduling portability and is a big security risk; use only for node agents.
+- <code>PVC</code> (PersistentVolumeClaim) — persistent cloud/CSI storage, outlives pod.</p>
+<p><strong>Q10. How do you keep a StatefulSet's PVC after deleting the StatefulSet?</strong>
+PVCs created by <code>volumeClaimTemplates</code> are <strong>not deleted</strong> when the StatefulSet is removed (by design). The underlying PV honors the StorageClass <code>reclaimPolicy</code> (<code>Retain</code> or <code>Delete</code>). Use <code>Retain</code> for anything irreplaceable.</p>
+<p><strong>Q11. How does HPA compute desired replicas?</strong>
+<code>desired = ceil(current * (currentMetric / targetMetric))</code>. Averaged across ready pods, with scale-up/-down stabilization windows to avoid flapping.</p>
+<p><strong>Q12. How do you prevent a noisy neighbor from starving others?</strong>
+Set realistic <code>requests</code> (scheduler reservation) and <code>limits</code> (hard cap). Create <code>ResourceQuota</code> per namespace (<code>requests.cpu</code>, <code>limits.memory</code>, <code>count/pods</code>) and <code>LimitRange</code> to force defaults. For storage, use PVC quotas.</p>
+<p><strong>Q13. What is a PodDisruptionBudget and when does it apply?</strong>
+Caps <strong>voluntary</strong> disruptions (drains, upgrades): <code>minAvailable: 2</code> means <code>kubectl drain</code> blocks if it would drop below. It does <strong>not</strong> protect against node crashes (involuntary). Essential for stateful workloads and critical services.</p>
+<p><strong>Q14. How do you handle secrets rotation without pod restart?</strong>
+Mount Secret as a file (projected volume) — kubelet updates the file within ~1 min and the app can watch/reload. Env-var secrets require pod restart. For external secrets, use the External Secrets Operator with <code>refreshInterval</code> + a sidecar that triggers reload (or SIGHUP the app).</p>
+<p><strong>Q15. What is a NetworkPolicy and what does it require?</strong>
+A firewall rule on pod ingress/egress scoped by labels. Requires a <strong>CNI that supports NetworkPolicy</strong> (Calico, Cilium, Weave — the AWS VPC CNI needs Calico or Cilium for enforcement). Default-deny pattern: apply an empty policy per namespace, then explicit allow policies.</p>
+<p><strong>Q16. Rolling vs blue/green vs canary in Kubernetes — how to implement?</strong>
+- Rolling = default Deployment strategy.
+- Blue/green = two Deployments, switch Service selector label.
+- Canary with Argo Rollouts / Flagger — progressive weights (5 → 25 → 50 → 100) with metric analysis between steps, auto-rollback on regression.</p>
+<p><strong>Q17. How do you expose a pod temporarily for debugging?</strong>
+<code>kubectl port-forward pod/&lt;p&gt; 8080:8080</code> (direct, no Service needed). For TLS termination to a Service, <code>kubectl debug</code> with <code>--target</code>, or <code>ephemeral containers</code> (<code>kubectl debug -it &lt;p&gt; --image=busybox --target=&lt;ctr&gt;</code>).</p>
+<p><strong>Q18. Why is <code>latest</code> tag dangerous in prod?</strong>
+It's a moving target: every deploy may pull a different image; rollback becomes undefined. kubelet with <code>imagePullPolicy: Always</code> adds registry dependency on every restart. Always tag by immutable version/SHA and ideally pin digest.</p>
+<p><strong>Q19. What is a Pod Security Standard / Admission?</strong>
+Replaces PodSecurityPolicy (removed in 1.25). Three levels: <code>privileged</code>, <code>baseline</code>, <code>restricted</code>. Apply as a label on the namespace: <code>pod-security.kubernetes.io/enforce: restricted</code> → kubelet rejects non-compliant pods.</p>
+<p><strong>Q20. Difference between <code>kubectl apply</code> and <code>kubectl apply --server-side</code>?</strong>
+Client-side merges based on a "last-applied" annotation (limited size, conflicts with controllers). <strong>Server-side Apply (SSA)</strong> tracks ownership of each field per <code>field-manager</code>, enabling multiple actors (controllers + humans + GitOps) to own different fields of the same object without fighting. SSA is recommended for anything non-trivial.</p>
+<hr>
+<h3 id="advanced-troubleshooting-architecture-20-questions">Advanced — Troubleshooting &amp; Architecture (20 Questions)</h3>
+<p><strong>Q1. A Pod is stuck in <code>Pending</code> for 10 min. Walk through the diagnosis.</strong>
+1. <code>kubectl describe pod</code> → <code>Events</code>. Typical messages:
+   - <code>0/N nodes are available: insufficient cpu/memory</code> → scheduler can't fit requests.
+   - <code>node(s) had untolerated taint</code> → missing toleration or wrong <code>nodeSelector</code>.
+   - <code>node(s) didn't match pod affinity rules</code> → affinity constraint unmet.
+   - <code>pod has unbound immediate PersistentVolumeClaims</code> → storage class provisioner broken or wrong zone.
+2. <code>kubectl get nodes -o wide</code> and <code>kubectl describe node</code> — check capacity, allocatable, conditions (<code>DiskPressure</code>, <code>MemoryPressure</code>).
+3. If using Cluster Autoscaler/Karpenter, check its logs: did it attempt to add a node? Did the node fail to join?
+4. Fix: lower requests, add toleration, add capacity, or fix PVC/StorageClass.</p>
+<p><strong>Q2. <code>CrashLoopBackOff</code> with no useful logs. Approach?</strong>
+- <code>kubectl logs --previous</code> — logs from the crashed instance (current is restarting).
+- <code>kubectl describe pod</code> → container <code>Last State</code> with exit code (137 OOM, 139 SIGSEGV, 1/2 app error).
+- Check <code>terminationMessagePath</code> for a crash note.
+- Launch an <strong>ephemeral debug container</strong> attached to the pod: <code>kubectl debug &lt;pod&gt; -it --image=busybox --target=&lt;ctr&gt;</code>.
+- Re-run the image with a shell entrypoint locally: <code>docker run --rm -it --entrypoint sh image</code>.
+- Validate config maps/secrets are mounted correctly — missing env var crash on start is classic.</p>
+<p><strong>Q3. Deployment rolls out but half the pods never become <code>Ready</code>. Root cause?</strong>
+Readiness probe failing. Common causes:
+- Probe path wrong (deployed <code>/healthz</code> but app serves <code>/health</code>).
+- <code>initialDelaySeconds</code> too short for app startup; replace with <code>startupProbe</code>.
+- App listens on <code>127.0.0.1</code> not <code>0.0.0.0</code> inside the container.
+- Downstream dep unavailable and readiness checks it (correct behavior → fix the dep).
+- Resources throttled; <code>kubectl top pod</code> shows CPU pegged → raise requests.</p>
+<p><strong>Q4. Pod is <code>OOMKilled</code> repeatedly but <code>kubectl top pod</code> shows memory below the limit. How?</strong>
+<code>top pod</code> averages over a short window from metrics-server. OOM happens at peak RSS, which can spike above the limit instantly (e.g., JVM GC, image decode). Check <code>kubectl describe pod</code> for <code>Reason: OOMKilled</code> and <code>Last State</code>. Fix: raise <code>limits.memory</code>, set JVM <code>-Xmx</code> below limit (90%), add <strong>memory requests = limits</strong> (Guaranteed QoS) so the kernel's OOM killer deprioritizes you.</p>
+<p><strong>Q5. 502s spike during a Deployment rollout. Why and how to fix?</strong>
+Pod is removed from the Service endpoints only <strong>after</strong> the preStop hook starts and the pod enters <code>Terminating</code>. But iptables rules are updated asynchronously; in-flight connections may hit a pod whose process already got SIGTERM and closed the socket → 502. Fixes:
+- Add <code>preStop: sleep 15</code> to delay app termination while endpoints propagate.
+- <code>terminationGracePeriodSeconds: 45</code> (&gt; preStop + drain).
+- App handles SIGTERM: stop accepting new conns, finish in-flight.
+- On upstream LB (Nginx/Envoy): enable retries on <code>connection reset</code>.
+- Longer term: service mesh / Cilium with endpoint-ready signaling.</p>
+<p><strong>Q6. <code>kubectl exec</code> fails with <code>Error from server: error dialing backend: dial tcp ... i/o timeout</code>. What's broken?</strong>
+API server → kubelet connection problem. Diagnose:
+- Can the apiserver reach the kubelet at port <code>10250</code>? Check SG/firewall between control plane and node subnets.
+- Kubelet TLS cert valid? (<code>kubectl get csr</code>, <code>journalctl -u kubelet</code>).
+- Node in <code>NotReady</code>? kubelet crashed?
+- Managed clusters (EKS/AKS/GKE): check cluster endpoint access (public/private) and nodegroup SG rules.</p>
+<p><strong>Q7. Cluster Autoscaler is not scaling up though pods are Pending. Debug.</strong>
+- Pods must have <strong>requests</strong> — CA only reacts to resource-based Pending. No requests → no scale-up.
+- Pods with <code>nodeSelector</code>/<code>affinity</code> that no ASG/node pool satisfies → CA can't know to scale.
+- IAM/permissions: CA's role missing <code>autoscaling:SetDesiredCapacity</code> etc.
+- ASG at max. Logs: <code>kubectl -n kube-system logs deploy/cluster-autoscaler</code>.
+- Karpenter alternative: more flexible provisioning without ASGs.</p>
+<p><strong>Q8. etcd latency alerts firing. What's the impact and the playbook?</strong>
+etcd is the single source of truth; high latency → apiserver slow → kubelet watches lag → stale endpoints → cascading failures.
+- Check disk IOPS/latency (etcd is write-heavy; needs fast SSD, low fsync).
+- Check etcd size (default limit 2 GiB, hard limit 8 GiB) — compact + defrag:
+  <code>etcdctl compact $(etcdctl endpoint status --write-out='json' | jq ... )</code> then <code>etcdctl defrag</code>.
+- Reduce load: trim Events TTL, prune CRDs with large status, cap Secrets growth.
+- Horizontal: not supported (etcd is 3/5-node Raft); vertical scale instead (CPU/mem/disk).</p>
+<p><strong>Q9. One namespace is consuming the entire LoadBalancer budget / node CPU. Enforcement?</strong>
+Apply <code>ResourceQuota</code> (CPU/mem requests + limits + object counts) and <code>LimitRange</code> (default per-pod). For LB cost, restrict <code>Service type=LoadBalancer</code> via Admission (Kyverno/Gatekeeper) — require platform-team approval, force use of a shared Ingress Controller.</p>
+<p><strong>Q10. DNS resolution intermittently fails inside pods. Debug and fix.</strong>
+- Check CoreDNS pod count and health: <code>kubectl -n kube-system get pods -l k8s-app=kube-dns</code>.
+- CoreDNS metrics: cache hit ratio, forward errors, response code <code>SERVFAIL</code>.
+- Node-level conntrack full (<code>nf_conntrack: table full</code>) → raise <code>nf_conntrack_max</code>.
+- <code>ndots: 5</code> causing excessive search-domain expansion → set <code>dnsConfig.options: [{name: ndots, value: "1"}]</code> or use FQDNs with trailing dot.
+- Deploy <strong>NodeLocal DNSCache</strong> (DaemonSet) to eliminate inter-node DNS hops and cache per node.</p>
+<p><strong>Q11. Design a secure multi-tenant K8s cluster for 20 teams.</strong>
+- Namespace per team + <strong>network isolation</strong> (default-deny NetworkPolicy, allow only explicit flows).
+- <strong>RBAC</strong>: team members get edit in their namespace; no cluster-wide verbs; no privileged SAs.
+- <strong>ResourceQuota</strong> + <strong>LimitRange</strong> per namespace; priority classes for platform vs app.
+- <strong>Pod Security Admission: restricted</strong> on all tenant namespaces.
+- <strong>Image policy</strong> (Kyverno/OPA): registry allow-list, signed images only (cosign verify), no <code>:latest</code>.
+- <strong>Workload Identity</strong> (IRSA / Azure WI) instead of shared cloud creds.
+- <strong>GitOps</strong> (Argo CD / Flux) as the only writer; disable direct <code>kubectl apply</code> for tenants.
+- Audit logs streamed to SIEM; <code>kubectl auth can-i</code> as part of onboarding checks.</p>
+<p><strong>Q12. StatefulSet pod <code>pg-0</code> won't become Ready; <code>pg-1</code> and <code>pg-2</code> stay <code>Pending</code>. Why?</strong>
+<code>OrderedReady</code> policy: the next replica only starts after the previous is Ready. Fix <code>pg-0</code> first:
+- <code>kubectl logs pg-0</code>, <code>kubectl describe</code>.
+- PVC bound? StorageClass available in that AZ? (StatefulSet pods are AZ-pinned by PV.)
+- If you deliberately need parallel startup, use <code>podManagementPolicy: Parallel</code> — common for Kafka, Elasticsearch where the app handles ordering.</p>
+<p><strong>Q13. You need to debug a running production pod without changing the image. Best tools?</strong>
+- <code>kubectl debug -it &lt;pod&gt; --image=nicolaka/netshoot --target=&lt;ctr&gt;</code> — attaches an ephemeral container sharing process namespace.
+- <code>kubectl cp</code> to pull files out.
+- <code>kubectl exec</code> if a shell exists in the image.
+- For profiling: <code>kubectl debug node/&lt;node&gt; -it --image=busybox</code> → gives a privileged pod on the node; run <code>perf</code>, <code>bpftrace</code>, <code>strace</code> against the target PID.
+- Avoid rebuilds; distroless + debug sidecar is the modern pattern.</p>
+<p><strong>Q14. Cost audit: EKS cluster costs 3× what you'd expect. First checks?</strong>
+- Over-requesting: <code>kubectl top pods vs requests</code> — if requests ≫ usage, pack density is wasted. Use VPA recommender.
+- Idle Load Balancers (one per <code>Service type=LoadBalancer</code>) — consolidate behind one Ingress Controller (one ALB/NLB fronting many Services).
+- EBS churn from frequent PVC create/delete; use dynamic provisioning with gp3 defaults.
+- Spot/Graviton adoption; Karpenter can mix instance types/AZs more efficiently than ASG-based CA.
+- Storage: old PVs (<code>reclaimPolicy: Retain</code>) accumulating → audit.
+- Data transfer: cross-AZ Service traffic is expensive → topology-aware routing.</p>
+<p><strong>Q15. A critical app survives individual pod failures but goes fully down on a node crash. Why?</strong>
+Likely all replicas are on the same node (co-scheduled) due to missing anti-affinity. Fix:</p>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code><span style="color: #062873; font-weight: bold">topologySpreadConstraints</span>:
+<span style="color: #BBB">  </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">maxSkew</span>:<span style="color: #BBB"> </span>1
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">topologyKey</span>:<span style="color: #BBB"> </span>kubernetes.io/hostname
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">whenUnsatisfiable</span>:<span style="color: #BBB"> </span>DoNotSchedule
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">labelSelector</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> matchLabels</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> app</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">api</span><span style="color: #BBB"> </span>}<span style="color: #BBB"> </span>}
+</code></pre></div>
+
+<p>Add zone-level spread (<code>topology.kubernetes.io/zone</code>) for AZ failures. Add a PDB. Confirm with <code>kubectl get pods -o wide</code> that replicas are spread.</p>
+<p><strong>Q16. Deploying a CRD + Operator — rollout fails because the operator isn't ready when CRs are applied. GitOps approach?</strong>
+Argo CD sync waves: CRD and operator in <strong>wave 0</strong>, CRs in <strong>wave 1</strong>. Also mark the CRD with <code>argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true</code>. In Flux, use <code>dependsOn</code> between Kustomizations.</p>
+<p><strong>Q17. A pod is compromised; attacker pivots to other pods. What defenses would have blocked it?</strong>
+- Default-deny <code>NetworkPolicy</code> per namespace (east-west cut).
+- <code>runAsNonRoot</code>, <code>readOnlyRootFilesystem</code>, drop ALL capabilities (limits what the shell can do).
+- Service mesh mTLS (Istio/Linkerd) — unauthenticated traffic rejected.
+- No shared service account across workloads; per-workload SA with least privilege.
+- Image signing + admission; <strong>Falco</strong> runtime detection alerting on <code>shell in container</code>, <code>sensitive mount</code>.
+- Egress restrictions: NetworkPolicy + egress gateway (so pod can't exfil to C2).</p>
+<p><strong>Q18. You have a cluster upgrade from 1.28 → 1.30. Design a safe path.</strong>
+- Read the deprecation notes for every API your manifests use (<code>pluto detect-files</code>).
+- Upgrade one minor at a time (1.28 → 1.29 → 1.30). Managed clusters enforce this.
+- Order: control plane first, then node groups (surge-replace: add new nodes, cordon+drain old).
+- Validate add-ons compatibility (CNI, CSI, metrics-server, ingress controller, cert-manager).
+- Pre-flight: run upgrade in dev/stage with production-like workload. Snapshot etcd (self-managed).
+- Roll one node group at a time; PDBs protect availability. <code>kubectl drain --ignore-daemonsets --delete-emptydir-data</code>.
+- Monitor: apiserver error rate, node readiness, pod restarts during roll.
+- Rollback: for managed, create a new nodegroup pinned to old version; swap traffic if needed.</p>
+<p><strong>Q19. Ingress controller is returning 504 only for one upstream service. Where to look?</strong>
+- <code>kubectl describe ing</code> → is the backend correctly resolved? (missing svc/endpoints = 503 not 504; 504 means <strong>timeout</strong> reaching the backend).
+- <code>kubectl get endpointslice -n &lt;ns&gt;</code> for the service: are there ready pods?
+- Pod reachable from the ingress namespace? NetworkPolicy may block ingress→app.
+- App slow? Check pod CPU throttling, DB latency, downstream deps.
+- Check <code>proxy_read_timeout</code> annotation vs the app's real response time; raise if legitimate, else fix the app.</p>
+<p><strong>Q20. Design a disaster recovery plan for a stateful Kubernetes application (e.g., Postgres on StatefulSet).</strong>
+- Backups: logical (<code>pg_dump</code> to S3) + physical (Velero for volumes using CSI snapshots + encrypted S3 bucket in different region, cross-region replication).
+- Test restores regularly (restore-to-dev every week via automation).
+- RPO/RTO documented; backup frequency matches RPO; restore drills measure RTO.
+- Multi-region: active/passive with log shipping (pgBackRest, WAL-G to S3), promoted on failover; or managed Aurora Global DB for critical systems.
+- Cluster DR: GitOps (Argo CD) means cluster is reproducible from git in minutes; Velero restores state; DNS flip (Route53/Front Door) to the standby region.
+- Game-day exercises quarterly; document runbooks with exact commands; post-exercise RCA + action items.</p>
+<hr>
+<p><strong>End of Module 4.</strong> Reply <strong>"Next"</strong> to continue with Module 5 — Infrastructure as Code &amp; Config Management (Terraform &amp; Ansible).</p></body></html>

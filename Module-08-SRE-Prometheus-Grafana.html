@@ -1,0 +1,968 @@
+<!doctype html><html><head><meta charset='utf-8'><title>Module 08 SRE Prometheus Grafana</title>
+<style>
+  :root { --fg:#1f2328; --muted:#656d76; --accent:#0969da; --code-bg:#f6f8fa;
+          --border:#d0d7de; --heading:#0b1220; --kbd:#1f2937; }
+  * { box-sizing: border-box; }
+  html, body { margin:0; padding:0; }
+  body {
+    font-family: -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    color: var(--fg); line-height: 1.55; font-size: 11.5pt;
+    padding: 28px 44px 60px 44px;
+  }
+  h1, h2, h3, h4 { color: var(--heading); line-height: 1.25; margin-top: 1.6em; }
+  h1 { font-size: 26pt; border-bottom: 2px solid var(--border); padding-bottom: 8px; margin-top: 0; }
+  h2 { font-size: 18pt; border-bottom: 1px solid var(--border); padding-bottom: 6px; }
+  h3 { font-size: 14pt; }
+  h4 { font-size: 12pt; color: var(--accent); }
+  p  { margin: .6em 0; }
+  a  { color: var(--accent); text-decoration: none; }
+  strong { color: #111; }
+  blockquote {
+    margin: 1em 0; padding: .4em 1em; color: var(--muted);
+    border-left: 4px solid var(--border); background: #f8fafc;
+  }
+  ul, ol { padding-left: 1.4em; }
+  li { margin: .18em 0; }
+  code {
+    font-family: "Cascadia Code", Consolas, "SF Mono", Menlo, monospace;
+    background: var(--code-bg); padding: .12em .35em; border-radius: 4px;
+    font-size: 92%;
+  }
+  pre {
+    background: var(--code-bg); padding: 12px 14px; border-radius: 6px;
+    border: 1px solid var(--border); overflow-x: auto; font-size: 9.5pt; line-height: 1.45;
+    page-break-inside: avoid;
+  }
+  pre code { background: transparent; padding: 0; font-size: inherit; }
+  table {
+    border-collapse: collapse; margin: 1em 0; width: 100%; font-size: 10.5pt;
+    page-break-inside: avoid;
+  }
+  th, td { border: 1px solid var(--border); padding: 6px 10px; text-align: left; vertical-align: top; }
+  th { background: #f6f8fa; }
+  tr:nth-child(2n) td { background: #fbfcfd; }
+  hr { border: none; border-top: 1px solid var(--border); margin: 2em 0; }
+
+  /* Question headings look (bold inline) */
+  p strong:first-child { color: #0b1220; }
+
+  /* Print tweaks */
+  @page { size: A4; margin: 14mm 14mm 16mm 14mm; }
+  h1, h2, h3 { page-break-after: avoid; }
+  pre, table, blockquote { page-break-inside: avoid; }
+
+  /* Title header */
+  .doc-header {
+    border: 1px solid var(--border); border-radius: 8px;
+    padding: 14px 18px; background: linear-gradient(180deg,#f8fafc,#ffffff);
+    margin-bottom: 20px;
+  }
+  .doc-header .meta { color: var(--muted); font-size: 10pt; margin-top: 4px; }
+</style>
+</head><body><div class="doc-header"><div style="font-weight:700;font-size:14pt;">DevOps Interview Study Book &amp; Fast-Track Runbook</div><div class="meta">File: Module-08-SRE-Prometheus-Grafana.md</div></div><h1 id="module-8-sre-observability-prometheus-grafana">Module 8 — SRE, Observability, Prometheus &amp; Grafana</h1>
+<blockquote>
+<p>Part of the <strong>DevOps Interview Study Book &amp; Fast-Track Runbook</strong>
+Structure: Fast-Track Runbook → Real-World Code Snippets → Tiered Scenario-Based Q&amp;A.</p>
+</blockquote>
+<hr>
+<h2 id="table-of-contents">Table of Contents</h2>
+<ol>
+<li><a href="#1-fast-track-runbook-cheat-sheet">Fast-Track Runbook</a>
+   - SRE concepts (SLI / SLO / SLA / Error Budget / Toil)
+   - Observability pillars (metrics, logs, traces)
+   - Prometheus architecture + scraping model
+   - PromQL essentials
+   - Alerting (multi-window multi-burn-rate)
+   - Grafana essentials
+   - Exporters you must know
+   - Distributed tracing (OpenTelemetry → Tempo/Jaeger)
+   - Long-term storage (Thanos / Mimir)</li>
+<li><a href="#2-real-world-code-snippets">Real-World Code Snippets</a>
+   - Prometheus config with Kubernetes SD + relabeling
+   - Recording rules (RED/USE)
+   - Multi-window multi-burn-rate SLO alerts
+   - Alertmanager routing + inhibition
+   - kube-prometheus-stack values
+   - OpenTelemetry Collector pipeline
+   - Sloth SLO spec + Grafana JSON snippet</li>
+<li><a href="#3-tiered-scenario-based-interview-qa">Tiered Scenario-Based Q&amp;A</a> (20 / 20 / 20)</li>
+</ol>
+<hr>
+<h2 id="1-fast-track-runbook-cheat-sheet">1. Fast-Track Runbook (Cheat Sheet)</h2>
+<h3 id="11-sre-core-concepts-googles-definitions">1.1 SRE core concepts (Google's definitions)</h3>
+<ul>
+<li><strong>SLI (Indicator)</strong> — a measurement: <em>the ratio of successful requests to total requests over 5m</em>.</li>
+<li><strong>SLO (Objective)</strong> — a target for that SLI: <em>99.9% success over 30 days</em>.</li>
+<li><strong>SLA (Agreement)</strong> — a contract with customers; breaching it has business consequences (credits). Always <strong>looser</strong> than the SLO.</li>
+<li><strong>Error Budget</strong> = <code>1 − SLO</code>. For 99.9% over 30 days → 43.2 minutes of allowed bad minutes. When burned, <strong>feature work pauses</strong>; reliability work prioritized.</li>
+<li><strong>Toil</strong> — manual, repetitive, automatable operational work. Cap at ~50% of SRE time or you'll never ship reliability improvements.</li>
+<li><strong>Blameless post-mortems</strong> — focus on systemic contributors, not individuals. Action items have owners + deadlines.</li>
+</ul>
+<h3 id="12-the-4-golden-signals-google-sre-book-minimum-for-any-service">1.2 The 4 Golden Signals (Google SRE Book) — minimum for any service</h3>
+<table>
+<thead>
+<tr>
+<th>Signal</th>
+<th>What</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Latency</strong></td>
+<td>time to serve a request (distinguish successful vs failed)</td>
+</tr>
+<tr>
+<td><strong>Traffic</strong></td>
+<td>demand (RPS, qps, messages/sec)</td>
+</tr>
+<tr>
+<td><strong>Errors</strong></td>
+<td>failed requests (5xx, exceptions)</td>
+</tr>
+<tr>
+<td><strong>Saturation</strong></td>
+<td>how full the system is (CPU, memory, queue depth)</td>
+</tr>
+</tbody>
+</table>
+<h3 id="13-red-vs-use-methods">1.3 RED vs USE methods</h3>
+<ul>
+<li><strong>RED</strong> (for services): <strong>R</strong>equest rate, <strong>E</strong>rror rate, <strong>D</strong>uration. Request-centric.</li>
+<li><strong>USE</strong> (for resources): <strong>U</strong>tilization, <strong>S</strong>aturation, <strong>E</strong>rrors. Resource-centric (CPU, disk, NIC).</li>
+</ul>
+<p>Use both: USE on nodes/disks/NICs, RED on every service endpoint.</p>
+<h3 id="14-observability-pillars">1.4 Observability pillars</h3>
+<table>
+<thead>
+<tr>
+<th>Pillar</th>
+<th>What</th>
+<th>Tools</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Metrics</strong></td>
+<td>time-series numbers (cheap, aggregatable)</td>
+<td>Prometheus, Mimir, Thanos, Datadog</td>
+</tr>
+<tr>
+<td><strong>Logs</strong></td>
+<td>discrete events, text</td>
+<td>Loki, OpenSearch/ELK, Splunk</td>
+</tr>
+<tr>
+<td><strong>Traces</strong></td>
+<td>causal span tree across services</td>
+<td>Tempo, Jaeger, Honeycomb</td>
+</tr>
+<tr>
+<td><strong>Profiles</strong> (new)</td>
+<td>continuous CPU/mem samples</td>
+<td>Pyroscope, Parca</td>
+</tr>
+</tbody>
+</table>
+<p>Correlate across pillars via <strong>TraceID / SpanID / exemplars</strong> — every log line and metric sample ideally carries the trace context of the request.</p>
+<h3 id="15-prometheus-architecture">1.5 Prometheus architecture</h3>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code>  Targets                                     ┌──────────────────────┐
+  (/metrics endpoints) ◄── scrape every Ns ── │  Prometheus server   │
+                                              │  ├─ TSDB (local)     │
+  Service Discovery (K8s, EC2, Consul) ──────►│  ├─ Rule engine      │
+                                              │  │   • recording     │
+                                              │  │   • alerting      │
+                                              │  └─ HTTP API (PromQL)│
+                                              └─────────┬────────────┘
+                                                        │ alerts
+                                              ┌─────────▼────────────┐
+                                              │  Alertmanager        │ ──► PD / Slack / email
+                                              │  (routing, dedup,    │
+                                              │   silences, inhibit) │
+                                              └──────────────────────┘
+</code></pre></div>
+
+<ul>
+<li><strong>Pull model</strong> — server scrapes <code>/metrics</code> from targets (containers, nodes, exporters).</li>
+<li><strong>Service discovery</strong> — Kubernetes, EC2, Azure, Consul, DNS, file SD. Relabeling rewrites discovered targets.</li>
+<li><strong>Local TSDB</strong> — 15d default. For HA + long-term: <strong>Thanos / Cortex / Mimir</strong> (S3/GCS object storage + global query).</li>
+<li><strong>Pushgateway</strong> — only for batch jobs that can't be scraped (short-lived). Avoid for everything else; it loses the pull semantics.</li>
+</ul>
+<h3 id="16-metric-types">1.6 Metric types</h3>
+<table>
+<thead>
+<tr>
+<th>Type</th>
+<th>Meaning</th>
+<th>Example</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Counter</strong></td>
+<td>monotonic, only ↑ (reset on restart)</td>
+<td><code>http_requests_total</code></td>
+</tr>
+<tr>
+<td><strong>Gauge</strong></td>
+<td>arbitrary up/down value</td>
+<td><code>node_memory_MemAvailable_bytes</code></td>
+</tr>
+<tr>
+<td><strong>Histogram</strong></td>
+<td>bucketed distribution (+ sum + count)</td>
+<td><code>http_request_duration_seconds_bucket</code></td>
+</tr>
+<tr>
+<td><strong>Summary</strong></td>
+<td>pre-computed quantiles (client-side)</td>
+<td><code>rpc_duration_seconds{quantile="0.99"}</code></td>
+</tr>
+</tbody>
+</table>
+<p>Prefer <strong>Histograms</strong> over Summaries — quantiles can be re-aggregated across instances; Summaries cannot.</p>
+<h3 id="17-promql-the-essentials">1.7 PromQL — the essentials</h3>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code><span style="color: #60A0B0; font-style: italic"># INSTANT VECTOR (one sample per series, at now())</span>
+<span style="color: #BB60D5">http_requests_total</span>{<span style="color: #002070; font-weight: bold">job</span><span style="color: #666">=</span>"<span style="color: #4070A0">api</span>",<span style="color: #002070; font-weight: bold">code</span><span style="color: #666">=</span>"<span style="color: #4070A0">200</span>"}
+
+<span style="color: #60A0B0; font-style: italic"># RANGE VECTOR (samples over a time window — input to rate/increase)</span>
+<span style="color: #BB60D5">http_requests_total</span>{<span style="color: #002070; font-weight: bold">job</span><span style="color: #666">=</span>"<span style="color: #4070A0">api</span>"}[<span style="color: #4070A0">5m</span>]
+
+<span style="color: #60A0B0; font-style: italic"># rate = per-second average over the window (always on counters)</span>
+<span style="color: #007020; font-weight: bold">rate</span><span style="color: #666">(</span><span style="color: #BB60D5">http_requests_total</span>{<span style="color: #002070; font-weight: bold">job</span><span style="color: #666">=</span>"<span style="color: #4070A0">api</span>",<span style="color: #002070; font-weight: bold">code</span><span style="color: #666">=~</span>"<span style="color: #4070A0">5..</span>"}[<span style="color: #4070A0">5m</span>]<span style="color: #666">)</span>
+
+<span style="color: #60A0B0; font-style: italic"># error ratio (per service)</span>
+<span style="color: #007020; font-weight: bold">sum</span><span style="color: #BBB"> </span><span style="color: #007020; font-weight: bold">by</span><span style="color: #BBB"> </span><span style="color: #666">(</span><span style="color: #BB60D5">service</span><span style="color: #666">)</span><span style="color: #BBB"> </span><span style="color: #666">(</span><span style="color: #007020; font-weight: bold">rate</span><span style="color: #666">(</span><span style="color: #BB60D5">http_requests_total</span>{<span style="color: #002070; font-weight: bold">code</span><span style="color: #666">=~</span>"<span style="color: #4070A0">5..</span>"}[<span style="color: #4070A0">5m</span>]<span style="color: #666">))</span>
+<span style="color: #666">/</span>
+<span style="color: #007020; font-weight: bold">sum</span><span style="color: #BBB"> </span><span style="color: #007020; font-weight: bold">by</span><span style="color: #BBB"> </span><span style="color: #666">(</span><span style="color: #BB60D5">service</span><span style="color: #666">)</span><span style="color: #BBB"> </span><span style="color: #666">(</span><span style="color: #007020; font-weight: bold">rate</span><span style="color: #666">(</span><span style="color: #BB60D5">http_requests_total</span>[<span style="color: #4070A0">5m</span>]<span style="color: #666">))</span>
+
+<span style="color: #60A0B0; font-style: italic"># p99 latency from a histogram</span>
+<span style="color: #007020; font-weight: bold">histogram_quantile</span><span style="color: #666">(</span><span style="color: #40A070">0.99</span>,
+<span style="color: #BBB">  </span><span style="color: #007020; font-weight: bold">sum</span><span style="color: #BBB"> </span><span style="color: #007020; font-weight: bold">by</span><span style="color: #BBB"> </span><span style="color: #666">(</span><span style="color: #BB60D5">le</span>,<span style="color: #BBB"> </span><span style="color: #BB60D5">service</span><span style="color: #666">)</span><span style="color: #BBB"> </span><span style="color: #666">(</span><span style="color: #007020; font-weight: bold">rate</span><span style="color: #666">(</span><span style="color: #BB60D5">http_request_duration_seconds_bucket</span>[<span style="color: #4070A0">5m</span>]<span style="color: #666">)))</span>
+
+<span style="color: #60A0B0; font-style: italic"># topk / bottomk</span>
+<span style="color: #007020; font-weight: bold">topk</span><span style="color: #666">(</span><span style="color: #40A070">5</span>,<span style="color: #BBB"> </span><span style="color: #007020; font-weight: bold">sum</span><span style="color: #BBB"> </span><span style="color: #007020; font-weight: bold">by</span><span style="color: #BBB"> </span><span style="color: #666">(</span><span style="color: #BB60D5">pod</span><span style="color: #666">)</span><span style="color: #BBB"> </span><span style="color: #666">(</span><span style="color: #BB60D5">container_memory_working_set_bytes</span><span style="color: #666">))</span>
+
+<span style="color: #60A0B0; font-style: italic"># predict a counter's value in 1 hour (linear extrapolation)</span>
+<span style="color: #007020; font-weight: bold">predict_linear</span><span style="color: #666">(</span><span style="color: #BB60D5">node_filesystem_avail_bytes</span>{<span style="color: #002070; font-weight: bold">mountpoint</span><span style="color: #666">=</span>"<span style="color: #4070A0">/</span>"}[<span style="color: #4070A0">6h</span>],<span style="color: #BBB"> </span><span style="color: #40A070">3600</span><span style="color: #666">)</span><span style="color: #BBB"> </span><span style="color: #666">&lt;</span><span style="color: #BBB"> </span><span style="color: #40A070">0</span>
+
+<span style="color: #60A0B0; font-style: italic"># join metrics (group_left to add labels from the right-hand side)</span>
+<span style="color: #007020; font-weight: bold">sum</span><span style="color: #BBB"> </span><span style="color: #007020; font-weight: bold">by</span><span style="color: #BBB"> </span><span style="color: #666">(</span><span style="color: #BB60D5">namespace</span><span style="color: #666">)</span><span style="color: #BBB"> </span><span style="color: #666">(</span><span style="color: #007020; font-weight: bold">rate</span><span style="color: #666">(</span><span style="color: #BB60D5">container_cpu_usage_seconds_total</span>[<span style="color: #4070A0">5m</span>]<span style="color: #666">))</span>
+<span style="color: #666">*</span><span style="color: #BBB"> </span><span style="color: #007020; font-weight: bold">on</span><span style="color: #BBB"> </span><span style="color: #666">(</span><span style="color: #BB60D5">namespace</span><span style="color: #666">)</span><span style="color: #BBB"> </span><span style="color: #007020; font-weight: bold">group_left</span><span style="color: #666">(</span><span style="color: #BB60D5">team</span><span style="color: #666">)</span>
+<span style="color: #BBB">  </span><span style="color: #BB60D5">kube_namespace_labels</span>
+
+<span style="color: #60A0B0; font-style: italic"># subqueries (range-vector built from an instant expression)</span>
+<span style="color: #007020; font-weight: bold">max_over_time</span><span style="color: #666">(</span><span style="color: #BBB"> </span><span style="color: #007020; font-weight: bold">rate</span><span style="color: #666">(</span><span style="color: #BB60D5">errors_total</span>[<span style="color: #4070A0">5m</span>]<span style="color: #666">)</span>[<span style="color: #4070A0">1h</span><span style="border: 1px solid #F00">:</span><span style="color: #4070A0">1m</span>]<span style="color: #BBB"> </span><span style="color: #666">)</span>
+</code></pre></div>
+
+<p>Key rules:
+- <strong>Never</strong> aggregate quantiles via <code>avg()</code> — use <code>histogram_quantile(...)</code> on summed buckets.
+- <code>rate</code> and <code>increase</code> <strong>require a counter and a range vector</strong>. <code>rate</code> is per-second, <code>increase</code> is absolute.
+- Use <code>irate</code> only for graphing fast-moving signals; <code>rate</code> for alerts (smoother).
+- Always <strong>label-match carefully</strong> — forgetting <code>by (service)</code> collapses everything into one number.</p>
+<h3 id="18-alerting-multi-window-multi-burn-rate-the-google-sre-pattern">1.8 Alerting — multi-window multi-burn-rate (the Google SRE pattern)</h3>
+<p>Objective: 99.9% over 30 days. Alert <strong>when burn rate predicts budget exhaustion</strong>.</p>
+<table>
+<thead>
+<tr>
+<th>Severity</th>
+<th>Short window</th>
+<th>Long window</th>
+<th>Burn rate</th>
+<th>Budget consumed in</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Page</td>
+<td>5m</td>
+<td>1h</td>
+<td>14.4</td>
+<td>2% in 1h</td>
+</tr>
+<tr>
+<td>Page</td>
+<td>30m</td>
+<td>6h</td>
+<td>6</td>
+<td>5% in 6h</td>
+</tr>
+<tr>
+<td>Ticket</td>
+<td>2h</td>
+<td>1d</td>
+<td>3</td>
+<td>10% in 1d</td>
+</tr>
+<tr>
+<td>Ticket</td>
+<td>6h</td>
+<td>3d</td>
+<td>1</td>
+<td>10% in 3d</td>
+</tr>
+</tbody>
+</table>
+<p>Each tier fires only if <strong>both windows</strong> exceed the burn rate — eliminates false positives from brief spikes and false negatives from slow burns.</p>
+<h3 id="19-alertmanager-essentials">1.9 Alertmanager essentials</h3>
+<ul>
+<li><strong>Routing tree</strong> — route alerts by labels (<code>severity: page</code> → PagerDuty, <code>severity: ticket</code> → Jira).</li>
+<li><strong>Grouping</strong> — bundle related alerts into one notification (<code>group_by: [alertname, cluster, namespace]</code>).</li>
+<li><strong>Silences</strong> — mute alerts for a time window (maintenance).</li>
+<li><strong>Inhibition</strong> — a firing alert suppresses others (e.g., <code>NodeDown</code> inhibits all pod-level alerts on that node).</li>
+<li><strong>Deduplication</strong> — repeated alerts from HA Prometheus pairs merge.</li>
+</ul>
+<h3 id="110-grafana-essentials">1.10 Grafana essentials</h3>
+<ul>
+<li><strong>Datasources</strong>: Prometheus, Loki, Tempo, CloudWatch, Azure Monitor, PostgreSQL.</li>
+<li><strong>Dashboard variables</strong>: <code>$cluster</code>, <code>$namespace</code>, <code>$service</code> → re-use one dashboard across environments.</li>
+<li><strong>Template functions</strong>: <code>label_values(metric, label)</code>, <code>query_result(...)</code>.</li>
+<li><strong>Alerting</strong> (Grafana Unified Alerting) — alongside Prometheus Alertmanager.</li>
+<li><strong>Annotations</strong> — plot deploy markers (CI → Grafana annotation API) on top of graphs.</li>
+<li>Dashboards-as-code: JSON in Git; sync via Grafana provisioning (<code>/etc/grafana/provisioning/dashboards</code>) or terraform-provider-grafana.</li>
+</ul>
+<h3 id="111-exporters-you-must-know">1.11 Exporters you must know</h3>
+<table>
+<thead>
+<tr>
+<th>Exporter</th>
+<th>Scrapes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>node_exporter</strong></td>
+<td>Linux host metrics (CPU, mem, disk, net)</td>
+</tr>
+<tr>
+<td><strong>kube-state-metrics</strong></td>
+<td>K8s object state (pods, deployments, PVCs, HPAs)</td>
+</tr>
+<tr>
+<td><strong>cAdvisor</strong> (built into kubelet)</td>
+<td>container-level CPU/mem/net/IO</td>
+</tr>
+<tr>
+<td><strong>blackbox_exporter</strong></td>
+<td>HTTP/HTTPS/TCP/ICMP probes (synthetic monitoring)</td>
+</tr>
+<tr>
+<td><strong>postgres_exporter / mysqld_exporter / redis_exporter</strong></td>
+<td>DB internals</td>
+</tr>
+<tr>
+<td><strong>cloudwatch_exporter / azure_metrics_exporter</strong></td>
+<td>pull cloud-native metrics into Prometheus</td>
+</tr>
+<tr>
+<td><strong>snmp_exporter</strong></td>
+<td>network gear</td>
+</tr>
+</tbody>
+</table>
+<p>Pattern: every service exposes <code>/metrics</code> (via client library); supporting infrastructure is covered by dedicated exporters.</p>
+<h3 id="112-distributed-tracing-with-opentelemetry">1.12 Distributed tracing with OpenTelemetry</h3>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code>App ──(OTLP)──► OTel Collector ──► Tempo / Jaeger / Honeycomb / X-Ray
+                     │
+                     ├── sampling (tail-based: keep errors + slow)
+                     ├── batching + compression
+                     └── export to multiple backends
+</code></pre></div>
+
+<ul>
+<li><strong>OpenTelemetry</strong> = vendor-neutral spec + SDKs + Collector. Instrument once, ship anywhere.</li>
+<li><strong>Context propagation</strong> via W3C <code>traceparent</code> header → every service adds a span to the same trace.</li>
+<li><strong>Sampling</strong>: head-based (decide upfront, cheap) vs <strong>tail-based</strong> (decide after full trace seen — keep errors/slow, drop boring).</li>
+<li><strong>Exemplars</strong> in Prometheus histograms carry a traceID → click from a latency spike straight to the slow trace.</li>
+</ul>
+<h3 id="113-long-term-ha-prometheus-storage">1.13 Long-term, HA Prometheus storage</h3>
+<ul>
+<li><strong>Thanos</strong> — sidecar uploads blocks to object storage; <code>thanos-query</code> fans out to multiple Prometheus + object store for global view; deduplication across HA replicas.</li>
+<li><strong>Grafana Mimir / Cortex</strong> — multi-tenant time-series DB; writes via remote-write; horizontally scalable; S3/GCS/Azure Blob backed.</li>
+<li><strong>VictoriaMetrics</strong> — alternative, high-performance, lower resource footprint.</li>
+</ul>
+<p>Pattern: in-cluster Prometheus retains 2h locally (fast query + alerts) → remote-writes to Mimir/Thanos for long-term global queries.</p>
+<h3 id="114-must-know-cli">1.14 Must-Know CLI</h3>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code><span style="color: #60A0B0; font-style: italic"># Prometheus</span>
+promtool<span style="color: #BBB"> </span>check<span style="color: #BBB"> </span>config<span style="color: #BBB">  </span>prometheus.yml
+promtool<span style="color: #BBB"> </span>check<span style="color: #BBB"> </span>rules<span style="color: #BBB">   </span>rules/*.yml
+promtool<span style="color: #BBB"> </span><span style="color: #007020">test</span><span style="color: #BBB"> </span>rules<span style="color: #BBB">    </span>tests/*.yml<span style="color: #BBB">          </span><span style="color: #60A0B0; font-style: italic"># unit tests for alerts</span>
+promtool<span style="color: #BBB"> </span>query<span style="color: #BBB"> </span>instant<span style="color: #BBB"> </span>http://prom:9090<span style="color: #BBB"> </span><span style="color: #4070A0">'up'</span>
+promtool<span style="color: #BBB"> </span>query<span style="color: #BBB"> </span>range<span style="color: #BBB">   </span>http://prom:9090<span style="color: #BBB"> </span><span style="color: #4070A0">'rate(http_requests_total[5m])'</span><span style="color: #BBB"> </span>--start<span style="color: #666">=</span>...<span style="color: #BBB"> </span>--end<span style="color: #666">=</span>...
+
+<span style="color: #60A0B0; font-style: italic"># Alertmanager</span>
+amtool<span style="color: #BBB"> </span>check-config<span style="color: #BBB"> </span>alertmanager.yml
+amtool<span style="color: #BBB"> </span>silence<span style="color: #BBB"> </span>add<span style="color: #BBB"> </span><span style="color: #BB60D5">alertname</span><span style="color: #666">=</span><span style="color: #4070A0">"DiskFull"</span><span style="color: #BBB"> </span><span style="color: #BB60D5">instance</span><span style="color: #666">=</span>~<span style="color: #4070A0">"web.*"</span><span style="color: #BBB"> </span>--duration<span style="color: #BBB"> </span>1h<span style="color: #BBB"> </span>--comment<span style="color: #BBB"> </span><span style="color: #4070A0">"maintenance"</span>
+amtool<span style="color: #BBB"> </span>alert<span style="color: #BBB"> </span>query
+
+<span style="color: #60A0B0; font-style: italic"># Grafana</span>
+grafana-cli<span style="color: #BBB"> </span>admin<span style="color: #BBB"> </span>reset-admin-password<span style="color: #BBB"> </span>newpass
+curl<span style="color: #BBB"> </span>-s<span style="color: #BBB"> </span>-H<span style="color: #BBB"> </span><span style="color: #4070A0">"Authorization: Bearer </span><span style="color: #BB60D5">$GRAFANA_TOKEN</span><span style="color: #4070A0">"</span><span style="color: #BBB"> </span>/api/dashboards/uid/&lt;uid&gt;
+
+<span style="color: #60A0B0; font-style: italic"># Loki / LogCLI</span>
+logcli<span style="color: #BBB"> </span>query<span style="color: #BBB"> </span><span style="color: #4070A0">'{namespace="orders"} |= "ERROR"'</span><span style="color: #BBB"> </span>--since<span style="color: #666">=</span>15m
+
+<span style="color: #60A0B0; font-style: italic"># OpenTelemetry Collector</span>
+otelcol<span style="color: #BBB"> </span>validate<span style="color: #BBB"> </span>--config<span style="color: #666">=</span>otel-config.yaml
+</code></pre></div>
+
+<hr>
+<h2 id="2-real-world-code-snippets">2. Real-World Code Snippets</h2>
+<h3 id="21-production-prometheusyml-kubernetes-sd-relabeling">2.1 Production <code>prometheus.yml</code> (Kubernetes SD + relabeling)</h3>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code><span style="color: #062873; font-weight: bold">global</span>:
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">scrape_interval</span>:<span style="color: #BBB">     </span>30s
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">scrape_timeout</span>:<span style="color: #BBB">      </span>10s
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">evaluation_interval</span>:<span style="color: #BBB"> </span>30s
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">external_labels</span>:
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">cluster</span>:<span style="color: #BBB"> </span>prod-us-east-1<span style="color: #BBB">        </span><span style="color: #60A0B0; font-style: italic"># critical — differentiates HA pairs in remote storage</span>
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">replica</span>:<span style="color: #BBB"> </span>${POD_NAME:-prom-0}
+
+<span style="color: #062873; font-weight: bold">rule_files</span>:
+<span style="color: #BBB">  </span>-<span style="color: #BBB"> </span>/etc/prometheus/rules/*.yml
+
+<span style="color: #062873; font-weight: bold">alerting</span>:
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">alertmanagers</span>:
+<span style="color: #BBB">    </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">static_configs</span>:<span style="color: #BBB"> </span>[<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> targets</span>:<span style="color: #BBB"> </span>[<span style="color: #BBB"> </span><span style="color: #BB60D5">alertmanager</span>:<span style="color: #BB60D5">9093</span><span style="color: #BBB"> </span>]<span style="color: #BBB"> </span>}<span style="color: #BBB"> </span>]
+
+<span style="color: #062873; font-weight: bold">remote_write</span>:
+<span style="color: #BBB">  </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">url</span>:<span style="color: #BBB"> </span>https://mimir.monitoring.svc:9009/api/v1/push
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">queue_config</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> capacity</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">10000</span>,<span style="color: #062873; font-weight: bold"> max_shards</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">50</span><span style="color: #BBB"> </span>}
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">write_relabel_configs</span>:<span style="color: #BBB">              </span><span style="color: #60A0B0; font-style: italic"># drop high-cardinality series from being shipped</span>
+<span style="color: #BBB">      </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">source_labels</span>:<span style="color: #BBB"> </span>[<span style="color: #BB60D5">__name__</span>]
+<span style="color: #BBB">        </span><span style="color: #062873; font-weight: bold">regex</span>:<span style="color: #BBB"> </span><span style="color: #4070A0">'go_gc_.*|go_memstats_.*'</span>
+<span style="color: #BBB">        </span><span style="color: #062873; font-weight: bold">action</span>:<span style="color: #BBB"> </span>drop
+
+<span style="color: #062873; font-weight: bold">scrape_configs</span>:
+<span style="color: #BBB">  </span><span style="color: #60A0B0; font-style: italic"># --- Kubernetes pods that opt-in via annotation ---</span>
+<span style="color: #BBB">  </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">job_name</span>:<span style="color: #BBB"> </span><span style="color: #4070A0">'kubernetes-pods'</span>
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">kubernetes_sd_configs</span>:<span style="color: #BBB"> </span>[<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> role</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">pod</span><span style="color: #BBB"> </span>}<span style="color: #BBB"> </span>]
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">relabel_configs</span>:
+<span style="color: #BBB">      </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">source_labels</span>:<span style="color: #BBB"> </span>[<span style="color: #BB60D5">__meta_kubernetes_pod_annotation_prometheus_io_scrape</span>]
+<span style="color: #BBB">        </span><span style="color: #062873; font-weight: bold">action</span>:<span style="color: #BBB"> </span>keep
+<span style="color: #BBB">        </span><span style="color: #062873; font-weight: bold">regex</span>:<span style="color: #BBB"> </span><span style="color: #4070A0">"true"</span>
+<span style="color: #BBB">      </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">source_labels</span>:<span style="color: #BBB"> </span>[<span style="color: #BB60D5">__meta_kubernetes_pod_annotation_prometheus_io_port</span>]
+<span style="color: #BBB">        </span><span style="color: #062873; font-weight: bold">target_label</span>:<span style="color: #BBB"> </span>__address__
+<span style="color: #BBB">        </span><span style="color: #062873; font-weight: bold">regex</span>:<span style="color: #BBB"> </span>(\d+)
+<span style="color: #BBB">        </span><span style="color: #062873; font-weight: bold">replacement</span>:<span style="color: #BBB"> </span>${1}
+<span style="color: #BBB">        </span><span style="color: #062873; font-weight: bold">action</span>:<span style="color: #BBB"> </span>replace
+<span style="color: #BBB">      </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">source_labels</span>:<span style="color: #BBB"> </span>[<span style="color: #BB60D5">__meta_kubernetes_pod_annotation_prometheus_io_path</span>]
+<span style="color: #BBB">        </span><span style="color: #062873; font-weight: bold">target_label</span>:<span style="color: #BBB"> </span>__metrics_path__
+<span style="color: #BBB">        </span><span style="color: #062873; font-weight: bold">regex</span>:<span style="color: #BBB"> </span>(.+)
+<span style="color: #BBB">      </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">source_labels</span>:<span style="color: #BBB"> </span>[<span style="color: #BB60D5">__meta_kubernetes_namespace</span>]
+<span style="color: #BBB">        </span><span style="color: #062873; font-weight: bold">target_label</span>:<span style="color: #BBB"> </span>namespace
+<span style="color: #BBB">      </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">source_labels</span>:<span style="color: #BBB"> </span>[<span style="color: #BB60D5">__meta_kubernetes_pod_label_app</span>]
+<span style="color: #BBB">        </span><span style="color: #062873; font-weight: bold">target_label</span>:<span style="color: #BBB"> </span>app
+<span style="color: #BBB">      </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">source_labels</span>:<span style="color: #BBB"> </span>[<span style="color: #BB60D5">__meta_kubernetes_pod_name</span>]
+<span style="color: #BBB">        </span><span style="color: #062873; font-weight: bold">target_label</span>:<span style="color: #BBB"> </span>pod
+
+<span style="color: #BBB">  </span><span style="color: #60A0B0; font-style: italic"># --- Node exporter (DaemonSet on every node) ---</span>
+<span style="color: #BBB">  </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">job_name</span>:<span style="color: #BBB"> </span><span style="color: #4070A0">'node'</span>
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">kubernetes_sd_configs</span>:<span style="color: #BBB"> </span>[<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> role</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">node</span><span style="color: #BBB"> </span>}<span style="color: #BBB"> </span>]
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">relabel_configs</span>:
+<span style="color: #BBB">      </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">source_labels</span>:<span style="color: #BBB"> </span>[<span style="color: #BB60D5">__address__</span>]
+<span style="color: #BBB">        </span><span style="color: #062873; font-weight: bold">regex</span>:<span style="color: #BBB"> </span><span style="color: #4070A0">'(.+):(.+)'</span>
+<span style="color: #BBB">        </span><span style="color: #062873; font-weight: bold">target_label</span>:<span style="color: #BBB"> </span>__address__
+<span style="color: #BBB">        </span><span style="color: #062873; font-weight: bold">replacement</span>:<span style="color: #BBB"> </span><span style="color: #4070A0">'$1:9100'</span>
+
+<span style="color: #BBB">  </span><span style="color: #60A0B0; font-style: italic"># --- kube-state-metrics ---</span>
+<span style="color: #BBB">  </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">job_name</span>:<span style="color: #BBB"> </span><span style="color: #4070A0">'kube-state-metrics'</span>
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">static_configs</span>:<span style="color: #BBB"> </span>[<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> targets</span>:<span style="color: #BBB"> </span>[<span style="color: #BBB"> </span><span style="color: #BB60D5">kube-state-metrics.kube-system.svc</span>:<span style="color: #BB60D5">8080</span><span style="color: #BBB"> </span>]<span style="color: #BBB"> </span>}<span style="color: #BBB"> </span>]
+
+<span style="color: #BBB">  </span><span style="color: #60A0B0; font-style: italic"># --- Blackbox probes (HTTP SLI for every public endpoint) ---</span>
+<span style="color: #BBB">  </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">job_name</span>:<span style="color: #BBB"> </span><span style="color: #4070A0">'blackbox'</span>
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">metrics_path</span>:<span style="color: #BBB"> </span>/probe
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">params</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> module</span>:<span style="color: #BBB"> </span>[<span style="color: #BB60D5">http_2xx</span>]<span style="color: #BBB"> </span>}
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">static_configs</span>:<span style="color: #BBB"> </span>[<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> targets</span>:<span style="color: #BBB"> </span>[<span style="color: #BBB"> </span><span style="color: #BB60D5">https</span>:<span style="color: #BB60D5">//api.example.com/healthz</span>,<span style="color: #BBB"> </span><span style="color: #BB60D5">https</span>:<span style="color: #BB60D5">//www.example.com</span><span style="color: #BBB"> </span>]<span style="color: #BBB"> </span>}<span style="color: #BBB"> </span>]
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">relabel_configs</span>:
+<span style="color: #BBB">      </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">source_labels</span>:<span style="color: #BBB"> </span>[<span style="color: #BB60D5">__address__</span>]
+<span style="color: #BBB">        </span><span style="color: #062873; font-weight: bold">target_label</span>:<span style="color: #BBB"> </span>__param_target
+<span style="color: #BBB">      </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">source_labels</span>:<span style="color: #BBB"> </span>[<span style="color: #BB60D5">__param_target</span>]
+<span style="color: #BBB">        </span><span style="color: #062873; font-weight: bold">target_label</span>:<span style="color: #BBB"> </span>instance
+<span style="color: #BBB">      </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">target_label</span>:<span style="color: #BBB"> </span>__address__
+<span style="color: #BBB">        </span><span style="color: #062873; font-weight: bold">replacement</span>:<span style="color: #BBB"> </span>blackbox-exporter:9115
+</code></pre></div>
+
+<h3 id="22-recording-rules-red-pattern">2.2 Recording rules (RED pattern)</h3>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code><span style="color: #60A0B0; font-style: italic"># rules/red.yml</span>
+<span style="color: #062873; font-weight: bold">groups</span>:
+<span style="color: #BBB">  </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">name</span>:<span style="color: #BBB"> </span>red-recordings
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">interval</span>:<span style="color: #BBB"> </span>30s
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">rules</span>:
+<span style="color: #BBB">      </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">record</span>:<span style="color: #BBB"> </span>service:http_requests:rate5m
+<span style="color: #BBB">        </span><span style="color: #062873; font-weight: bold">expr</span>:<span style="color: #BBB">   </span>sum by (service, code) (rate(http_requests_total[5m]))
+
+<span style="color: #BBB">      </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">record</span>:<span style="color: #BBB"> </span>service:http_errors:ratio5m
+<span style="color: #BBB">        </span><span style="color: #062873; font-weight: bold">expr</span>:<span style="color: #BBB"> </span>|
+<span style="color: #BBB">          </span><span style="color: #60ADD5">sum by (service) (rate(http_requests_total{code=~"5.."}[5m]))</span>
+<span style="color: #BBB">          </span><span style="color: #60ADD5">/</span>
+<span style="color: #BBB">          </span><span style="color: #60ADD5">sum by (service) (rate(http_requests_total[5m]))</span>
+
+<span style="color: #BBB">      </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">record</span>:<span style="color: #BBB"> </span>service:http_latency_p99:5m
+<span style="color: #BBB">        </span><span style="color: #062873; font-weight: bold">expr</span>:<span style="color: #BBB"> </span>|
+<span style="color: #BBB">          </span><span style="color: #60ADD5">histogram_quantile(0.99,</span>
+<span style="color: #BBB">            </span><span style="color: #60ADD5">sum by (le, service) (rate(http_request_duration_seconds_bucket[5m])))</span>
+
+<span style="color: #BBB">      </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">record</span>:<span style="color: #BBB"> </span>service:http_latency_p50:5m
+<span style="color: #BBB">        </span><span style="color: #062873; font-weight: bold">expr</span>:<span style="color: #BBB"> </span>|
+<span style="color: #BBB">          </span><span style="color: #60ADD5">histogram_quantile(0.50,</span>
+<span style="color: #BBB">            </span><span style="color: #60ADD5">sum by (le, service) (rate(http_request_duration_seconds_bucket[5m])))</span>
+</code></pre></div>
+
+<p>Recording rules precompute expensive queries so dashboards and alerts are fast. Naming convention: <code>level:metric:operation</code>.</p>
+<h3 id="23-multi-window-multi-burn-rate-slo-alerts-999-monthly-slo">2.3 Multi-window multi-burn-rate SLO alerts (99.9% monthly SLO)</h3>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code><span style="color: #062873; font-weight: bold">groups</span>:
+<span style="color: #BBB">  </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">name</span>:<span style="color: #BBB"> </span>slo-api-availability
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">rules</span>:
+<span style="color: #BBB">      </span><span style="color: #60A0B0; font-style: italic"># Burn-rate recordings</span>
+<span style="color: #BBB">      </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">record</span>:<span style="color: #BBB"> </span>slo:api_errors:ratio_rate5m
+<span style="color: #BBB">        </span><span style="color: #062873; font-weight: bold">expr</span>:<span style="color: #BBB"> </span>service:http_errors:ratio5m{service="api"}
+<span style="color: #BBB">      </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">record</span>:<span style="color: #BBB"> </span>slo:api_errors:ratio_rate1h
+<span style="color: #BBB">        </span><span style="color: #062873; font-weight: bold">expr</span>:<span style="color: #BBB"> </span>|
+<span style="color: #BBB">          </span><span style="color: #60ADD5">sum (rate(http_requests_total{service="api",code=~"5.."}[1h]))</span>
+<span style="color: #BBB">          </span><span style="color: #60ADD5">/ sum (rate(http_requests_total{service="api"}[1h]))</span>
+<span style="color: #BBB">      </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">record</span>:<span style="color: #BBB"> </span>slo:api_errors:ratio_rate6h
+<span style="color: #BBB">        </span><span style="color: #062873; font-weight: bold">expr</span>:<span style="color: #BBB"> </span>|
+<span style="color: #BBB">          </span><span style="color: #60ADD5">sum (rate(http_requests_total{service="api",code=~"5.."}[6h]))</span>
+<span style="color: #BBB">          </span><span style="color: #60ADD5">/ sum (rate(http_requests_total{service="api"}[6h]))</span>
+
+<span style="color: #BBB">      </span><span style="color: #60A0B0; font-style: italic"># PAGE: fast-burn, 2% of monthly budget in 1h</span>
+<span style="color: #BBB">      </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">alert</span>:<span style="color: #BBB"> </span>ApiBudgetBurnFast
+<span style="color: #BBB">        </span><span style="color: #062873; font-weight: bold">expr</span>:<span style="color: #BBB"> </span>|
+<span style="color: #BBB">          </span><span style="color: #60ADD5">slo:api_errors:ratio_rate5m &gt; (14.4 * 0.001)</span>
+<span style="color: #BBB">          </span><span style="color: #60ADD5">and</span>
+<span style="color: #BBB">          </span><span style="color: #60ADD5">slo:api_errors:ratio_rate1h &gt; (14.4 * 0.001)</span>
+<span style="color: #BBB">        </span><span style="color: #062873; font-weight: bold">for</span>:<span style="color: #BBB"> </span>2m
+<span style="color: #BBB">        </span><span style="color: #062873; font-weight: bold">labels</span>:<span style="color: #BBB">   </span>{<span style="color: #062873; font-weight: bold"> severity</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">page</span>,<span style="color: #062873; font-weight: bold"> service</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">api</span>,<span style="color: #062873; font-weight: bold"> slo</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">availability</span><span style="color: #BBB"> </span>}
+<span style="color: #BBB">        </span><span style="color: #062873; font-weight: bold">annotations</span>:
+<span style="color: #BBB">          </span><span style="color: #062873; font-weight: bold">summary</span>:<span style="color: #BBB"> </span><span style="color: #4070A0">"API</span><span style="color: #BB60D5"> </span><span style="color: #4070A0">error</span><span style="color: #BB60D5"> </span><span style="color: #4070A0">budget</span><span style="color: #BB60D5"> </span><span style="color: #4070A0">burning</span><span style="color: #BB60D5"> </span><span style="color: #4070A0">14.4x</span><span style="color: #BB60D5"> </span><span style="color: #4070A0">—</span><span style="color: #BB60D5"> </span><span style="color: #4070A0">pages</span><span style="color: #BB60D5"> </span><span style="color: #4070A0">on-call"</span>
+<span style="color: #BBB">          </span><span style="color: #062873; font-weight: bold">runbook</span>:<span style="color: #BBB"> </span><span style="color: #4070A0">"https://runbooks.example.com/api/high-error-rate"</span>
+
+<span style="color: #BBB">      </span><span style="color: #60A0B0; font-style: italic"># PAGE: 6x burn over 6h window</span>
+<span style="color: #BBB">      </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">alert</span>:<span style="color: #BBB"> </span>ApiBudgetBurnMedium
+<span style="color: #BBB">        </span><span style="color: #062873; font-weight: bold">expr</span>:<span style="color: #BBB"> </span>|
+<span style="color: #BBB">          </span><span style="color: #60ADD5">slo:api_errors:ratio_rate1h &gt; (6 * 0.001)</span>
+<span style="color: #BBB">          </span><span style="color: #60ADD5">and</span>
+<span style="color: #BBB">          </span><span style="color: #60ADD5">slo:api_errors:ratio_rate6h &gt; (6 * 0.001)</span>
+<span style="color: #BBB">        </span><span style="color: #062873; font-weight: bold">for</span>:<span style="color: #BBB"> </span>15m
+<span style="color: #BBB">        </span><span style="color: #062873; font-weight: bold">labels</span>:<span style="color: #BBB">   </span>{<span style="color: #062873; font-weight: bold"> severity</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">page</span>,<span style="color: #062873; font-weight: bold"> service</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">api</span><span style="color: #BBB"> </span>}
+
+<span style="color: #BBB">      </span><span style="color: #60A0B0; font-style: italic"># TICKET: 3x burn over 1d (slow burn, not page-worthy)</span>
+<span style="color: #BBB">      </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">alert</span>:<span style="color: #BBB"> </span>ApiBudgetBurnSlow
+<span style="color: #BBB">        </span><span style="color: #062873; font-weight: bold">expr</span>:<span style="color: #BBB"> </span>|
+<span style="color: #BBB">          </span><span style="color: #60ADD5">avg_over_time(slo:api_errors:ratio_rate1h[6h]) &gt; (3 * 0.001)</span>
+<span style="color: #BBB">          </span><span style="color: #60ADD5">and</span>
+<span style="color: #BBB">          </span><span style="color: #60ADD5">avg_over_time(slo:api_errors:ratio_rate6h[24h]) &gt; (3 * 0.001)</span>
+<span style="color: #BBB">        </span><span style="color: #062873; font-weight: bold">for</span>:<span style="color: #BBB"> </span>1h
+<span style="color: #BBB">        </span><span style="color: #062873; font-weight: bold">labels</span>:<span style="color: #BBB">   </span>{<span style="color: #062873; font-weight: bold"> severity</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">ticket</span>,<span style="color: #062873; font-weight: bold"> service</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">api</span><span style="color: #BBB"> </span>}
+</code></pre></div>
+
+<p>Runbook URL in <code>annotations</code> is required — on-call shouldn't be guessing at 03:00.</p>
+<h3 id="24-alertmanager-routing-grouping-inhibition">2.4 Alertmanager — routing, grouping, inhibition</h3>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code><span style="color: #062873; font-weight: bold">route</span>:
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">receiver</span>:<span style="color: #BBB"> </span>default-slack
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">group_by</span>:<span style="color: #BBB">        </span>[<span style="color: #BB60D5">alertname</span>,<span style="color: #BBB"> </span><span style="color: #BB60D5">cluster</span>,<span style="color: #BBB"> </span><span style="color: #BB60D5">service</span>]
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">group_wait</span>:<span style="color: #BBB">      </span>30s<span style="color: #BBB">          </span><span style="color: #60A0B0; font-style: italic"># wait to collect related alerts before firing</span>
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">group_interval</span>:<span style="color: #BBB">  </span>5m<span style="color: #BBB">           </span><span style="color: #60A0B0; font-style: italic"># new alerts on an existing group</span>
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">repeat_interval</span>:<span style="color: #BBB"> </span>4h<span style="color: #BBB">           </span><span style="color: #60A0B0; font-style: italic"># re-notify for unresolved</span>
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">routes</span>:
+<span style="color: #BBB">    </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">matchers</span>:<span style="color: #BBB"> </span>[<span style="color: #BBB"> </span><span style="color: #BB60D5">severity="page"</span><span style="color: #BBB"> </span>]
+<span style="color: #BBB">      </span><span style="color: #062873; font-weight: bold">receiver</span>:<span style="color: #BBB"> </span>pagerduty
+<span style="color: #BBB">      </span><span style="color: #062873; font-weight: bold">continue</span>:<span style="color: #BBB"> </span>true<span style="color: #BBB">            </span><span style="color: #60A0B0; font-style: italic"># also send to slack</span>
+<span style="color: #BBB">    </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">matchers</span>:<span style="color: #BBB"> </span>[<span style="color: #BBB"> </span><span style="color: #BB60D5">severity="page"</span><span style="color: #BBB"> </span>]
+<span style="color: #BBB">      </span><span style="color: #062873; font-weight: bold">receiver</span>:<span style="color: #BBB"> </span>slack-paging
+<span style="color: #BBB">    </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">matchers</span>:<span style="color: #BBB"> </span>[<span style="color: #BBB"> </span><span style="color: #BB60D5">severity="ticket"</span><span style="color: #BBB"> </span>]
+<span style="color: #BBB">      </span><span style="color: #062873; font-weight: bold">receiver</span>:<span style="color: #BBB"> </span>jira
+<span style="color: #BBB">    </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">matchers</span>:<span style="color: #BBB"> </span>[<span style="color: #BBB"> </span><span style="color: #BB60D5">alertname=~"(DeadMansSwitch|Watchdog)"</span><span style="color: #BBB"> </span>]
+<span style="color: #BBB">      </span><span style="color: #062873; font-weight: bold">receiver</span>:<span style="color: #BBB"> </span>healthcheck<span style="color: #BBB">     </span><span style="color: #60A0B0; font-style: italic"># heartbeat to external monitor</span>
+
+<span style="color: #062873; font-weight: bold">receivers</span>:
+<span style="color: #BBB">  </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">name</span>:<span style="color: #BBB"> </span>pagerduty
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">pagerduty_configs</span>:
+<span style="color: #BBB">      </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">routing_key</span>:<span style="color: #BBB"> </span>${PD_ROUTING_KEY}
+<span style="color: #BBB">        </span><span style="color: #062873; font-weight: bold">severity</span>:<span style="color: #BBB"> </span>critical
+<span style="color: #BBB">  </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">name</span>:<span style="color: #BBB"> </span>slack-paging
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">slack_configs</span>:
+<span style="color: #BBB">      </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">channel</span>:<span style="color: #BBB"> </span><span style="color: #4070A0">'#incidents'</span>
+<span style="color: #BBB">        </span><span style="color: #062873; font-weight: bold">send_resolved</span>:<span style="color: #BBB"> </span>true
+<span style="color: #BBB">        </span><span style="color: #062873; font-weight: bold">title</span>:<span style="color: #BBB"> </span><span style="color: #4070A0">'{{</span><span style="color: #BB60D5"> </span><span style="color: #4070A0">.GroupLabels.alertname</span><span style="color: #BB60D5"> </span><span style="color: #4070A0">}}</span><span style="color: #BB60D5"> </span><span style="color: #4070A0">on</span><span style="color: #BB60D5"> </span><span style="color: #4070A0">{{</span><span style="color: #BB60D5"> </span><span style="color: #4070A0">.GroupLabels.service</span><span style="color: #BB60D5"> </span><span style="color: #4070A0">}}'</span>
+<span style="color: #BBB">        </span><span style="color: #062873; font-weight: bold">text</span>:<span style="color: #BBB"> </span>|
+<span style="color: #BBB">          </span><span style="color: #60ADD5">{{ range .Alerts }}</span>
+<span style="color: #BBB">          </span><span style="color: #60ADD5">*{{ .Labels.severity }}* — {{ .Annotations.summary }}</span>
+<span style="color: #BBB">          </span><span style="color: #60ADD5">&lt;{{ .Annotations.runbook }}|runbook&gt;</span>
+<span style="color: #BBB">          </span><span style="color: #60ADD5">{{ end }}</span>
+<span style="color: #BBB">  </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">name</span>:<span style="color: #BBB"> </span>jira
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">webhook_configs</span>:<span style="color: #BBB"> </span>[<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> url</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">http</span>:<span style="color: #BB60D5">//jira-webhook.ops.svc/create</span><span style="color: #BBB"> </span>}<span style="color: #BBB"> </span>]
+<span style="color: #BBB">  </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">name</span>:<span style="color: #BBB"> </span>default-slack
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">slack_configs</span>:<span style="color: #BBB"> </span>[<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> channel</span>:<span style="color: #BBB"> </span><span style="color: #4070A0">'#monitoring'</span>,<span style="color: #062873; font-weight: bold"> send_resolved</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">true</span><span style="color: #BBB"> </span>}<span style="color: #BBB"> </span>]
+<span style="color: #BBB">  </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">name</span>:<span style="color: #BBB"> </span>healthcheck
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">webhook_configs</span>:<span style="color: #BBB"> </span>[<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> url</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">https</span>:<span style="color: #BB60D5">//hc-ping.com/$</span>{<span style="color: #BB60D5">HC_UUID</span>}<span style="color: #BBB"> </span>}<span style="color: #BBB"> </span>]
+
+<span style="color: #062873; font-weight: bold">inhibit_rules</span>:
+<span style="color: #BBB">  </span><span style="color: #60A0B0; font-style: italic"># Node down → suppress all pod-level alerts on that node</span>
+<span style="color: #BBB">  </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">source_matchers</span>:<span style="color: #BBB"> </span>[<span style="color: #BBB"> </span><span style="color: #BB60D5">alertname="NodeDown"</span><span style="color: #BBB"> </span>]
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">target_matchers</span>:<span style="color: #BBB"> </span>[<span style="color: #BBB"> </span><span style="color: #BB60D5">severity=~"page|ticket"</span><span style="color: #BBB"> </span>]
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">equal</span>:<span style="color: #BBB"> </span>[<span style="color: #BBB"> </span><span style="color: #BB60D5">instance</span><span style="color: #BBB"> </span>]
+<span style="color: #BBB">  </span><span style="color: #60A0B0; font-style: italic"># Cluster-wide upstream-down → suppress dependent service alerts</span>
+<span style="color: #BBB">  </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">source_matchers</span>:<span style="color: #BBB"> </span>[<span style="color: #BBB"> </span><span style="color: #BB60D5">alertname="DatabaseDown"</span><span style="color: #BBB"> </span>]
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">target_matchers</span>:<span style="color: #BBB"> </span>[<span style="color: #BBB"> </span><span style="color: #BB60D5">dependency="database"</span><span style="color: #BBB"> </span>]
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">equal</span>:<span style="color: #BBB"> </span>[<span style="color: #BBB"> </span><span style="color: #BB60D5">cluster</span><span style="color: #BBB"> </span>]
+</code></pre></div>
+
+<h3 id="25-kube-prometheus-stack-helm-values-excerpt">2.5 kube-prometheus-stack (Helm values excerpt)</h3>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code><span style="color: #60A0B0; font-style: italic"># helm install prom prometheus-community/kube-prometheus-stack -n monitoring -f values.yaml</span>
+<span style="color: #062873; font-weight: bold">fullnameOverride</span>:<span style="color: #BBB"> </span>prom
+
+<span style="color: #062873; font-weight: bold">defaultRules</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> create</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">true</span><span style="color: #BBB"> </span>}
+
+<span style="color: #062873; font-weight: bold">prometheus</span>:
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">prometheusSpec</span>:
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">replicas</span>:<span style="color: #BBB"> </span>2<span style="color: #BBB">                 </span><span style="color: #60A0B0; font-style: italic"># HA pair; dedup at Thanos/Mimir</span>
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">retention</span>:<span style="color: #BBB"> </span>2h<span style="color: #BBB">               </span><span style="color: #60A0B0; font-style: italic"># short — real storage is remote</span>
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">retentionSize</span>:<span style="color: #BBB"> </span><span style="color: #4070A0">"30GB"</span>
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">resources</span>:
+<span style="color: #BBB">      </span><span style="color: #062873; font-weight: bold">requests</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> cpu</span>:<span style="color: #BBB"> </span><span style="color: #4070A0">"500m"</span>,<span style="color: #062873; font-weight: bold"> memory</span>:<span style="color: #BBB"> </span><span style="color: #4070A0">"2Gi"</span><span style="color: #BBB"> </span>}
+<span style="color: #BBB">      </span><span style="color: #062873; font-weight: bold">limits</span>:<span style="color: #BBB">   </span>{<span style="color: #062873; font-weight: bold"> memory</span>:<span style="color: #BBB"> </span><span style="color: #4070A0">"4Gi"</span><span style="color: #BBB"> </span>}
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">externalLabels</span>:
+<span style="color: #BBB">      </span><span style="color: #062873; font-weight: bold">cluster</span>:<span style="color: #BBB"> </span>prod-us-east-1
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">remoteWrite</span>:
+<span style="color: #BBB">      </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">url</span>:<span style="color: #BBB"> </span>https://mimir.monitoring.svc:9009/api/v1/push
+<span style="color: #BBB">        </span><span style="color: #062873; font-weight: bold">writeRelabelConfigs</span>:
+<span style="color: #BBB">          </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">sourceLabels</span>:<span style="color: #BBB"> </span>[<span style="color: #BB60D5">__name__</span>]
+<span style="color: #BBB">            </span><span style="color: #062873; font-weight: bold">regex</span>:<span style="color: #BBB"> </span><span style="color: #4070A0">'apiserver_request_duration_seconds_bucket'</span><span style="color: #BBB"> </span><span style="color: #60A0B0; font-style: italic"># heavy — only for apiserver dashboards</span>
+<span style="color: #BBB">            </span><span style="color: #062873; font-weight: bold">action</span>:<span style="color: #BBB"> </span>keep
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">storageSpec</span>:
+<span style="color: #BBB">      </span><span style="color: #062873; font-weight: bold">volumeClaimTemplate</span>:
+<span style="color: #BBB">        </span><span style="color: #062873; font-weight: bold">spec</span>:
+<span style="color: #BBB">          </span><span style="color: #062873; font-weight: bold">storageClassName</span>:<span style="color: #BBB"> </span>gp3
+<span style="color: #BBB">          </span><span style="color: #062873; font-weight: bold">resources</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> requests</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> storage</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">50Gi</span><span style="color: #BBB"> </span>}<span style="color: #BBB"> </span>}
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">serviceMonitorSelectorNilUsesHelmValues</span>:<span style="color: #BBB"> </span>false<span style="color: #BBB">   </span><span style="color: #60A0B0; font-style: italic"># discover ALL ServiceMonitors in the cluster</span>
+
+<span style="color: #062873; font-weight: bold">alertmanager</span>:
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">alertmanagerSpec</span>:
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">replicas</span>:<span style="color: #BBB"> </span>3<span style="color: #BBB">                 </span><span style="color: #60A0B0; font-style: italic"># odd for Raft-like gossip majorities</span>
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">externalUrl</span>:<span style="color: #BBB"> </span>https://alertmanager.example.com
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">config</span>:
+<span style="color: #BBB">    </span><span style="color: #60A0B0; font-style: italic"># (see 2.4)</span>
+
+<span style="color: #062873; font-weight: bold">grafana</span>:
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">adminPassword</span>:<span style="color: #BBB"> </span><span style="color: #4070A0">''</span><span style="color: #BBB">             </span><span style="color: #60A0B0; font-style: italic"># SSO only — remove admin</span>
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">grafana.ini</span>:
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">auth</span>:<span style="color: #BBB">            </span>{<span style="color: #062873; font-weight: bold"> disable_login_form</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">true</span><span style="color: #BBB"> </span>}
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">auth.generic_oauth</span>:
+<span style="color: #BBB">      </span><span style="color: #062873; font-weight: bold">enabled</span>:<span style="color: #BBB"> </span>true
+<span style="color: #BBB">      </span><span style="color: #062873; font-weight: bold">name</span>:<span style="color: #BBB"> </span>Okta
+<span style="color: #BBB">      </span><span style="color: #062873; font-weight: bold">client_id</span>:<span style="color: #BBB"> </span>$__env{OKTA_CID}
+<span style="color: #BBB">      </span><span style="color: #062873; font-weight: bold">client_secret</span>:<span style="color: #BBB"> </span>$__env{OKTA_SECRET}
+<span style="color: #BBB">      </span><span style="color: #062873; font-weight: bold">allow_sign_up</span>:<span style="color: #BBB"> </span>true
+<span style="color: #BBB">      </span><span style="color: #062873; font-weight: bold">role_attribute_path</span>:<span style="color: #BBB"> </span><span style="color: #4070A0">"contains(groups[*],</span><span style="color: #BB60D5"> </span><span style="color: #4070A0">'grafana-admin')</span><span style="color: #BB60D5"> </span><span style="color: #4070A0">&amp;&amp;</span><span style="color: #BB60D5"> </span><span style="color: #4070A0">'Admin'</span><span style="color: #BB60D5"> </span><span style="color: #4070A0">||</span><span style="color: #BB60D5"> </span><span style="color: #4070A0">'Editor'"</span>
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">dashboardProviders</span>:
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">dashboardproviders.yaml</span>:
+<span style="color: #BBB">      </span><span style="color: #062873; font-weight: bold">apiVersion</span>:<span style="color: #BBB"> </span>1
+<span style="color: #BBB">      </span><span style="color: #062873; font-weight: bold">providers</span>:
+<span style="color: #BBB">        </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">name</span>:<span style="color: #BBB"> </span><span style="color: #4070A0">'ops'</span>
+<span style="color: #BBB">          </span><span style="color: #062873; font-weight: bold">folder</span>:<span style="color: #BBB"> </span><span style="color: #4070A0">'Ops'</span>
+<span style="color: #BBB">          </span><span style="color: #062873; font-weight: bold">type</span>:<span style="color: #BBB"> </span>file
+<span style="color: #BBB">          </span><span style="color: #062873; font-weight: bold">options</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> path</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">/var/lib/grafana/dashboards/ops</span><span style="color: #BBB"> </span>}
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">dashboardsConfigMaps</span>:
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">ops</span>:<span style="color: #BBB"> </span>ops-dashboards<span style="color: #BBB">        </span><span style="color: #60A0B0; font-style: italic"># ConfigMap of dashboard JSON (managed in Git)</span>
+</code></pre></div>
+
+<h3 id="26-opentelemetry-collector-pipeline-sidecar-or-daemonset">2.6 OpenTelemetry Collector pipeline (sidecar or DaemonSet)</h3>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code><span style="color: #062873; font-weight: bold">receivers</span>:
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">otlp</span>:
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">protocols</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> grpc</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> endpoint</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">0.0.0.0</span>:<span style="color: #BB60D5">4317</span><span style="color: #BBB"> </span>},<span style="color: #062873; font-weight: bold"> http</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> endpoint</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">0.0.0.0</span>:<span style="color: #BB60D5">4318</span><span style="color: #BBB"> </span>}<span style="color: #BBB"> </span>}
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">prometheus</span>:
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">config</span>:
+<span style="color: #BBB">      </span><span style="color: #062873; font-weight: bold">scrape_configs</span>:
+<span style="color: #BBB">        </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">job_name</span>:<span style="color: #BBB"> </span>otelcol
+<span style="color: #BBB">          </span><span style="color: #062873; font-weight: bold">static_configs</span>:<span style="color: #BBB"> </span>[<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> targets</span>:<span style="color: #BBB"> </span>[<span style="color: #BBB"> </span><span style="color: #BB60D5">localhost</span>:<span style="color: #BB60D5">8888</span><span style="color: #BBB"> </span>]<span style="color: #BBB"> </span>}<span style="color: #BBB"> </span>]<span style="color: #BBB">  </span><span style="color: #60A0B0; font-style: italic"># self-metrics</span>
+
+<span style="color: #062873; font-weight: bold">processors</span>:
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">batch</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> send_batch_size</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">8192</span>,<span style="color: #062873; font-weight: bold"> timeout</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">5s</span><span style="color: #BBB"> </span>}
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">memory_limiter</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> check_interval</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">1s</span>,<span style="color: #062873; font-weight: bold"> limit_mib</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">512</span><span style="color: #BBB"> </span>}
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">resource</span>:
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">attributes</span>:
+<span style="color: #BBB">      </span>-<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> key</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">deployment.environment</span>,<span style="color: #062873; font-weight: bold"> value</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">prod</span>,<span style="color: #062873; font-weight: bold"> action</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">insert</span><span style="color: #BBB"> </span>}
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">tail_sampling</span>:
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">decision_wait</span>:<span style="color: #BBB"> </span>10s
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">num_traces</span>:<span style="color: #BBB"> </span>50000
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">policies</span>:
+<span style="color: #BBB">      </span>-<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> name</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">errors</span>,<span style="color: #062873; font-weight: bold">  type</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">status_code</span>,<span style="color: #062873; font-weight: bold"> status_code</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> status_codes</span>:<span style="color: #BBB"> </span>[<span style="color: #BB60D5">ERROR</span>]<span style="color: #BBB"> </span>}<span style="color: #BBB"> </span>}
+<span style="color: #BBB">      </span>-<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> name</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">slow</span>,<span style="color: #062873; font-weight: bold">    type</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">latency</span>,<span style="color: #062873; font-weight: bold"> latency</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> threshold_ms</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">1000</span><span style="color: #BBB"> </span>}<span style="color: #BBB"> </span>}
+<span style="color: #BBB">      </span>-<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> name</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">probabilistic</span>,<span style="color: #062873; font-weight: bold"> type</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">probabilistic</span>,<span style="color: #062873; font-weight: bold"> probabilistic</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> sampling_percentage</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">2</span><span style="color: #BBB"> </span>}<span style="color: #BBB"> </span>}
+
+<span style="color: #062873; font-weight: bold">exporters</span>:
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">otlphttp/tempo</span>:
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">endpoint</span>:<span style="color: #BBB"> </span>https://tempo.observability.svc:4318
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">prometheusremotewrite</span>:
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">endpoint</span>:<span style="color: #BBB"> </span>https://mimir.monitoring.svc:9009/api/v1/push
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">loki</span>:
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">endpoint</span>:<span style="color: #BBB"> </span>https://loki.observability.svc/loki/api/v1/push
+
+<span style="color: #062873; font-weight: bold">service</span>:
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">pipelines</span>:
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">traces</span>:
+<span style="color: #BBB">      </span><span style="color: #062873; font-weight: bold">receivers</span>:<span style="color: #BBB">  </span>[<span style="color: #BB60D5">otlp</span>]
+<span style="color: #BBB">      </span><span style="color: #062873; font-weight: bold">processors</span>:<span style="color: #BBB"> </span>[<span style="color: #BB60D5">memory_limiter</span>,<span style="color: #BBB"> </span><span style="color: #BB60D5">resource</span>,<span style="color: #BBB"> </span><span style="color: #BB60D5">tail_sampling</span>,<span style="color: #BBB"> </span><span style="color: #BB60D5">batch</span>]
+<span style="color: #BBB">      </span><span style="color: #062873; font-weight: bold">exporters</span>:<span style="color: #BBB">  </span>[<span style="color: #BB60D5">otlphttp/tempo</span>]
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">metrics</span>:
+<span style="color: #BBB">      </span><span style="color: #062873; font-weight: bold">receivers</span>:<span style="color: #BBB">  </span>[<span style="color: #BB60D5">otlp</span>,<span style="color: #BBB"> </span><span style="color: #BB60D5">prometheus</span>]
+<span style="color: #BBB">      </span><span style="color: #062873; font-weight: bold">processors</span>:<span style="color: #BBB"> </span>[<span style="color: #BB60D5">memory_limiter</span>,<span style="color: #BBB"> </span><span style="color: #BB60D5">batch</span>]
+<span style="color: #BBB">      </span><span style="color: #062873; font-weight: bold">exporters</span>:<span style="color: #BBB">  </span>[<span style="color: #BB60D5">prometheusremotewrite</span>]
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">logs</span>:
+<span style="color: #BBB">      </span><span style="color: #062873; font-weight: bold">receivers</span>:<span style="color: #BBB">  </span>[<span style="color: #BB60D5">otlp</span>]
+<span style="color: #BBB">      </span><span style="color: #062873; font-weight: bold">processors</span>:<span style="color: #BBB"> </span>[<span style="color: #BB60D5">memory_limiter</span>,<span style="color: #BBB"> </span><span style="color: #BB60D5">batch</span>]
+<span style="color: #BBB">      </span><span style="color: #062873; font-weight: bold">exporters</span>:<span style="color: #BBB">  </span>[<span style="color: #BB60D5">loki</span>]
+</code></pre></div>
+
+<h3 id="27-sloth-slo-spec-generates-rules-alerts-automatically">2.7 Sloth SLO spec (generates rules + alerts automatically)</h3>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code><span style="color: #60A0B0; font-style: italic"># sloth.yml</span>
+<span style="color: #062873; font-weight: bold">version</span>:<span style="color: #BBB"> </span>prometheus/v1
+<span style="color: #062873; font-weight: bold">service</span>:<span style="color: #BBB"> </span>api
+<span style="color: #062873; font-weight: bold">labels</span>:
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">team</span>:<span style="color: #BBB"> </span>platform
+<span style="color: #062873; font-weight: bold">slos</span>:
+<span style="color: #BBB">  </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">name</span>:<span style="color: #BBB"> </span>availability
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">objective</span>:<span style="color: #BBB"> </span>99.9<span style="color: #BBB">           </span><span style="color: #60A0B0; font-style: italic"># 99.9% monthly</span>
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">description</span>:<span style="color: #BBB"> </span><span style="color: #4070A0">"Successful</span><span style="color: #BB60D5"> </span><span style="color: #4070A0">HTTP</span><span style="color: #BB60D5"> </span><span style="color: #4070A0">responses</span><span style="color: #BB60D5"> </span><span style="color: #4070A0">for</span><span style="color: #BB60D5"> </span><span style="color: #4070A0">/api/*"</span>
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">sli</span>:
+<span style="color: #BBB">      </span><span style="color: #062873; font-weight: bold">events</span>:
+<span style="color: #BBB">        </span><span style="color: #062873; font-weight: bold">error_query</span>:<span style="color: #BBB">  </span>sum(rate(http_requests_total{service="api",code=~"5.."}[{{.window}}]))
+<span style="color: #BBB">        </span><span style="color: #062873; font-weight: bold">total_query</span>:<span style="color: #BBB">  </span>sum(rate(http_requests_total{service="api"}[{{.window}}]))
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">alerting</span>:
+<span style="color: #BBB">      </span><span style="color: #062873; font-weight: bold">page_alert</span>:<span style="color: #BBB">   </span>{<span style="color: #062873; font-weight: bold"> labels</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> severity</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">page</span><span style="color: #BBB"> </span>}<span style="color: #BBB"> </span>}
+<span style="color: #BBB">      </span><span style="color: #062873; font-weight: bold">ticket_alert</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> labels</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> severity</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">ticket</span><span style="color: #BBB"> </span>}<span style="color: #BBB"> </span>}
+</code></pre></div>
+
+<p><code>sloth generate -i sloth.yml -o rules.yml</code> emits the full set of recording + multi-burn-rate alerting rules — codified SLOs, no copy-paste drift.</p>
+<hr>
+<h2 id="3-tiered-scenario-based-interview-qa">3. Tiered Scenario-Based Interview Q&amp;A</h2>
+<h3 id="basic-foundational-20-questions">Basic — Foundational (20 Questions)</h3>
+<p><strong>Q1. What is SRE?</strong>
+Site Reliability Engineering — applying software-engineering practices to operations. Measurable reliability targets (SLOs), error budgets, automation to eliminate toil, blameless post-mortems.</p>
+<p><strong>Q2. Define SLI, SLO, SLA.</strong>
+SLI = a measurement (e.g., success ratio). SLO = internal target (99.9% monthly). SLA = external contract with consequences; always looser than SLO.</p>
+<p><strong>Q3. What is an error budget?</strong>
+<code>1 − SLO</code>. The allowable "bad" portion of time. When exhausted, teams prioritize reliability work over features.</p>
+<p><strong>Q4. What are the 4 Golden Signals?</strong>
+Latency, Traffic, Errors, Saturation — the minimum for any service.</p>
+<p><strong>Q5. RED vs USE methods?</strong>
+RED is service-centric (Rate, Errors, Duration). USE is resource-centric (Utilization, Saturation, Errors). Use both at different layers.</p>
+<p><strong>Q6. What is Prometheus?</strong>
+An open-source time-series database and monitoring system. Pull-based: scrapes <code>/metrics</code> endpoints, stores locally, exposes PromQL, pushes alerts to Alertmanager.</p>
+<p><strong>Q7. What is a Prometheus exporter?</strong>
+A process that exposes metrics about a system Prometheus can't scrape directly — <code>node_exporter</code> (host), <code>kube-state-metrics</code> (K8s objects), <code>blackbox_exporter</code> (probes), DB exporters, etc.</p>
+<p><strong>Q8. Difference between a counter and a gauge?</strong>
+Counter only increases (resets on restart) — <code>http_requests_total</code>. Gauge can go up/down — <code>queue_depth</code>, <code>node_memory_available</code>. Use <code>rate()</code> on counters, not gauges.</p>
+<p><strong>Q9. What is a histogram?</strong>
+A metric that distributes observations into buckets + a sum + a count. Enables <code>histogram_quantile(0.99, rate(..._bucket[5m]))</code> for percentiles.</p>
+<p><strong>Q10. What is PromQL?</strong>
+Prometheus Query Language — selectors, functions (<code>rate</code>, <code>sum</code>, <code>avg</code>, <code>histogram_quantile</code>), aggregations by labels.</p>
+<p><strong>Q11. What is an Alertmanager?</strong>
+A component that receives alerts from Prometheus, deduplicates/groups/routes them to receivers (PagerDuty, Slack, email), handles silences and inhibitions.</p>
+<p><strong>Q12. What is Grafana?</strong>
+A visualization and alerting platform supporting many datasources (Prometheus, Loki, Tempo, CloudWatch, SQL). Dashboards are JSON and can be managed as code.</p>
+<p><strong>Q13. What is Loki?</strong>
+Grafana's log aggregation system — indexes labels only (not content), cheap and scalable; queries with LogQL.</p>
+<p><strong>Q14. What is distributed tracing?</strong>
+Correlating spans across services via a shared trace context, visualizing request flow and latency contributions.</p>
+<p><strong>Q15. What is OpenTelemetry?</strong>
+A vendor-neutral standard + SDKs + Collector for traces, metrics, and logs. Replaces OpenTracing + OpenCensus.</p>
+<p><strong>Q16. Difference between pull and push metrics?</strong>
+Prometheus pulls (scrapes) at intervals; StatsD/DogStatsD and Pushgateway are push-based. Pull enables health detection (missing scrape = alert); push is useful for short-lived jobs.</p>
+<p><strong>Q17. What is a service discovery in Prometheus?</strong>
+Mechanism that dynamically updates scrape targets. Supports Kubernetes, EC2, Azure, Consul, DNS, file SD.</p>
+<p><strong>Q18. What is a readiness probe vs health check in observability terms?</strong>
+Readiness is <strong>K8s-level</strong> — removes pod from Service. Health check is more general — the signal your monitoring uses (Prometheus <code>up</code>, blackbox <code>probe_success</code>).</p>
+<p><strong>Q19. What is a post-mortem?</strong>
+A written review after an incident: timeline, root cause, contributing factors, action items — blameless, shared broadly.</p>
+<p><strong>Q20. What is toil?</strong>
+Manual, repetitive, automatable operational work. Cap it, measure it, eliminate it.</p>
+<hr>
+<h3 id="intermediate-implementation-security-optimization-20-questions">Intermediate — Implementation, Security &amp; Optimization (20 Questions)</h3>
+<p><strong>Q1. How do you decide a good SLO target?</strong>
+Start from user experience: what % of requests must succeed in some time window for users to be happy? Benchmark current performance (don't promise what you can't deliver). 99.9% is a common web SLO (~43 min/month); 99.99% requires serious investment. Review quarterly.</p>
+<p><strong>Q2. Why prefer histograms over summaries?</strong>
+Histogram buckets are additive: you can <code>sum(rate(..._bucket[5m])) by (le, service)</code> across instances and compute any quantile. Summary quantiles are <strong>pre-computed per instance</strong> and cannot be combined — multi-instance percentiles are mathematically wrong.</p>
+<p><strong>Q3. What's the right scrape interval?</strong>
+Default 15–30s is fine for most services. Very high-cardinality or low-traffic services may use 60s. Faster scraping = higher storage cost + more load on targets; rarely needed for alerting (burn-rate alerts work on 5m rates).</p>
+<p><strong>Q4. How do you handle high-cardinality metrics?</strong>
+- Drop at scrape with <code>metric_relabel_configs: action: drop</code>.
+- Drop labels you don't query (<code>labeldrop</code>).
+- Avoid user IDs, request IDs, raw paths as labels — move them to <strong>logs/traces</strong>.
+- Use <strong>recording rules</strong> for common aggregations.
+- Monitor <code>prometheus_tsdb_symbol_table_size_bytes</code>, <code>scrape_samples_scraped</code> to catch runaway cardinality.</p>
+<p><strong>Q5. What are recording rules and when do you use them?</strong>
+Pre-computed PromQL that writes a new series. Use for: expensive dashboards, repeated sub-queries, SLO numerators/denominators. Keeps dashboards fast and alerts cheap.</p>
+<p><strong>Q6. Explain multi-window multi-burn-rate alerting.</strong>
+Alert when the error rate exceeds a multiple of the SLO over <strong>two</strong> windows (short + long). Fast burn (14.4×, 5m/1h): page. Slow burn (3×, 2h/1d): ticket. Prevents false positives (short spikes) and false negatives (slow leaks).</p>
+<p><strong>Q7. How do you make Prometheus HA?</strong>
+Run two <strong>identical</strong> Prometheus replicas scraping the same targets. Alertmanager deduplicates alerts across them. For global query, send both to <strong>Thanos</strong> (sidecar) or <strong>Mimir</strong> via remote-write; both deduplicate by <code>external_labels</code>.</p>
+<p><strong>Q8. How do you store years of metrics?</strong>
+Local TSDB is not for long-term. Use <strong>Thanos</strong> (object-storage blocks + querier + compactor + ruler) or <strong>Grafana Mimir / VictoriaMetrics</strong> (remote-write target). Define a downsampling policy: raw 15d, 5m-aggregated 90d, 1h-aggregated 2y.</p>
+<p><strong>Q9. How do you secure Prometheus?</strong>
+- Private ingress; mTLS with Thanos/Mimir.
+- Read-only web.console disabled; UI behind SSO (oauth2-proxy).
+- RBAC on the serviceaccount: <code>get, list, watch</code> only what you scrape.
+- Scrape targets via HTTPS with <code>tls_config</code>.
+- Scrape secrets stored in K8s Secret / Vault; never in <code>prometheus.yml</code> plaintext.
+- Enforce <code>admin_api: disabled</code> in production (prevents snapshot/delete operations).</p>
+<p><strong>Q10. How do you alert on a service that stops reporting (silent failure)?</strong>
+<code>up == 0</code> or <code>absent(...)</code>:</p>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code><span style="color: #007020; font-weight: bold">absent</span><span style="color: #666">(</span><span style="color: #BB60D5">up</span>{<span style="color: #002070; font-weight: bold">job</span><span style="color: #666">=</span>"<span style="color: #4070A0">api</span>"}<span style="color: #666">)</span>
+</code></pre></div>
+
+<p>Combine with a 5m <code>for:</code> to avoid flapping. Essential: without this, a crashed exporter = no alerts = silent outage.</p>
+<p><strong>Q11. What is a DeadMansSwitch / Watchdog alert?</strong>
+A perpetually firing alert that goes to an <strong>external</strong> health-check service (<code>healthchecks.io</code>, <code>cronitor</code>). If your Alertmanager → external path breaks, the heartbeat stops arriving and the external monitor pages you. Proves "monitoring itself is working".</p>
+<p><strong>Q12. How do you integrate deploy markers into Grafana?</strong>
+Call the Grafana annotation API from CI at deploy time:</p>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code>curl<span style="color: #BBB"> </span>-X<span style="color: #BBB"> </span>POST<span style="color: #BBB"> </span>-H<span style="color: #BBB"> </span><span style="color: #4070A0">"Authorization: Bearer </span><span style="color: #BB60D5">$GRAFANA_TOKEN</span><span style="color: #4070A0">"</span><span style="color: #BBB"> </span><span style="color: #4070A0; font-weight: bold">\</span>
+<span style="color: #BBB">  </span>-d<span style="color: #BBB"> </span><span style="color: #4070A0">'{"time":'</span><span style="color: #007020; font-weight: bold">$(</span>date<span style="color: #BBB"> </span>+%s%3N<span style="color: #007020; font-weight: bold">)</span><span style="color: #4070A0">',"tags":["deploy","api","prod"],"text":"Deploy '</span><span style="color: #BB60D5">$SHA</span><span style="color: #4070A0">'"}'</span><span style="color: #BBB"> </span><span style="color: #4070A0; font-weight: bold">\</span>
+<span style="color: #BBB">  </span><span style="color: #BB60D5">$GRAFANA</span>/api/annotations
+</code></pre></div>
+
+<p>Annotations render as vertical lines on any dashboard matching the tags — correlating anomalies to releases becomes trivial.</p>
+<p><strong>Q13. How do you implement synthetic monitoring?</strong>
+<code>blackbox_exporter</code> probes HTTP/TCP/ICMP from Prometheus. For geographic coverage, run probers in multiple regions and label by region. Commercial: Datadog Synthetics, Pingdom, Checkly.</p>
+<p><strong>Q14. Head-based vs tail-based sampling in tracing — tradeoffs.</strong>
+Head: decide at trace start (random 1%); cheap, scalable; may miss rare errors. Tail: see entire trace, then decide (keep errors + slow); more memory + buffering; catches the interesting cases. Tail typical for prod; head for massive scale.</p>
+<p><strong>Q15. How do you correlate logs, metrics, and traces?</strong>
+Propagate <strong>traceID</strong> everywhere. Metrics: use <strong>exemplars</strong> (Prometheus histograms attach traceID per bucket). Logs: include <code>trace_id</code>/<code>span_id</code> in every log line (OpenTelemetry SDK does this). Grafana clicks: metric → exemplar → trace → related logs.</p>
+<p><strong>Q16. What is PromQL's "instant vector" vs "range vector"?</strong>
+Instant: one sample per series at the query time (<code>http_requests_total</code>). Range: a list of samples over a window (<code>http_requests_total[5m]</code>). Only range vectors feed <code>rate()</code>, <code>increase()</code>, <code>*_over_time()</code>.</p>
+<p><strong>Q17. How do you prevent alert fatigue?</strong>
+- Only page on <strong>symptoms users feel</strong>, not every metric.
+- Use multi-window burn-rate alerts (fewer, actionable).
+- Tier severity: page (now), ticket (business hours), info (dashboard only).
+- Inhibition rules so one root cause = one page, not twenty.
+- Weekly on-call review: silence or remove noisy alerts.
+- Every alert must have a runbook URL in annotations.</p>
+<p><strong>Q18. How do you monitor Prometheus itself?</strong>
+Second (meta) Prometheus scrapes the first. Alerts: <code>prometheus_tsdb_wal_corruptions_total</code>, <code>prometheus_remote_storage_failed_samples_total</code>, <code>up{job="prometheus"}==0</code>, <code>rate(prometheus_rule_evaluation_failures_total[5m])&gt;0</code>, cardinality (<code>prometheus_tsdb_symbol_table_size_bytes</code>), scrape duration vs interval.</p>
+<p><strong>Q19. Difference between <code>rate()</code> and <code>irate()</code>?</strong>
+<code>rate</code> averages over the whole window — smooth, best for alerts. <code>irate</code> uses the last two samples — jumpy, best for fast-moving graphs. Never use <code>irate</code> in alerts (you'll get flapping).</p>
+<p><strong>Q20. How do you use <code>for:</code> in an alert rule?</strong>
+<code>for: 5m</code> requires the condition to be true for 5 consecutive minutes before firing. Reduces noise from brief spikes. Tune per severity: pages have shorter <code>for</code> (minutes); tickets longer (15m+).</p>
+<hr>
+<h3 id="advanced-troubleshooting-architecture-20-questions">Advanced — Troubleshooting &amp; Architecture (20 Questions)</h3>
+<p><strong>Q1. Prometheus memory exploded after a deploy. How do you diagnose and fix?</strong>
+Cardinality explosion — some label now has thousands of unique values (user ID in a label, dynamic URL paths).
+- <code>curl http://prom/api/v1/status/tsdb</code> → top 10 label-value counts.
+- <code>prometheus_tsdb_symbol_table_size_bytes</code> trending up.
+- <code>scrape_samples_scraped{job=...}</code> jumped for the offending target.
+Fix: drop the label at scrape (<code>metric_relabel_configs: labeldrop</code>), or at source (don't use high-cardinality values as labels — move to logs/traces). Add a cardinality CI check on new instrumentation.</p>
+<p><strong>Q2. Alerts "resolved" immediately after firing with HA Prometheus pairs. Why?</strong>
+Two Prometheus replicas scrape independently; their timing differs slightly. One sees condition true, fires; the other sees false at the same moment, "resolves" the dedup'd alert in Alertmanager. Fix:
+- Set <code>repeat_interval</code> low enough, raise <code>group_wait</code> to collect both.
+- Ensure both replicas have identical <code>external_labels</code> except for the <code>replica</code> label; Alertmanager dedup across replicas requires the right configuration.
+- Switch to <strong>Mimir ruler</strong> or <strong>Thanos ruler</strong> so rules are evaluated once against deduped data.</p>
+<p><strong>Q3. You see p99 latency at 2 s but p50 at 50 ms. Interpretation and action.</strong>
+A small fraction of requests is dramatically slower — the tail. Causes: GC pauses, DB connection pool exhaustion under load, slow dependency, noisy neighbor, cold cache, cross-AZ hops. Investigate:
+- Correlate p99 spikes with traces (<code>exemplars</code> → Tempo).
+- Look for pod-level p99 vs cluster p99 — one pod bad?
+- Check downstream services' p99.
+- APM traces for the slow requests' span tree.
+Fix depends on cause: raise DB pool, add caching, pin to AZ, tune GC, fix slow code path.</p>
+<p><strong>Q4. On-call keeps getting paged for an alert that resolves itself. Options?</strong>
+If the condition is transient and auto-recovers, it's not page-worthy. Options:
+- Raise <code>for:</code> so the condition must persist longer.
+- Switch to burn-rate alerts (multi-window) which require sustained bad behavior.
+- Demote to "ticket" severity.
+- Fix the root cause (e.g., a flapping probe → add retries, longer timeouts).
+Classify at the next weekly on-call review; never ignore — either fix it or remove it.</p>
+<p><strong>Q5. SLO shows "healthy" but customers complain. Why?</strong>
+- SLI doesn't measure what users actually feel (you measure HTTP 200 success, but 200s include empty/degraded responses).
+- SLO is <strong>across all requests</strong> but a subset (specific endpoint, specific tenant) is broken.
+- Measurement at wrong vantage point (server-side success, but TLS handshakes/CDN fail before hitting your server).
+Fix: refine SLIs per critical user journey; measure from the edge (CDN/synthetic probes); add per-tenant SLOs for enterprise customers.</p>
+<p><strong>Q6. Design SLOs for a multi-tenant API serving 1 M requests/min.</strong>
+- <strong>Availability SLI</strong>: <code>rate(http_requests_total{code!~"5..",status!="timeout"}[5m]) / rate(http_requests_total[5m])</code> → target 99.95% (monthly).
+- <strong>Latency SLI</strong>: <code>histogram_quantile(0.99, rate(..._bucket[5m])) &lt; 500ms</code> → target 99% of 5-min windows satisfy.
+- <strong>Per-endpoint SLIs</strong> for critical endpoints (login, checkout).
+- <strong>Per-tier SLOs</strong> for premium vs free tenants.
+- <strong>Error budget policy</strong>: if &gt;50% burned in week 1, freeze non-SLO features; if &gt;100% burned, ice feature work and launch reliability sprint.
+- Dashboards show budget remaining; reviewed in sprint planning.</p>
+<p><strong>Q7. Prometheus is dropping scrapes with <code>sample limit exceeded</code>. Interpretation?</strong>
+A target is exposing more samples than the per-target cap (<code>sample_limit</code>). Likely unbounded cardinality (e.g., labeled by request path). Fix:
+- Enforce <code>sample_limit: 50000</code> per scrape to prevent kill.
+- Open ticket to the service team to cap labels.
+- Temporary: drop the offending metric at scrape.</p>
+<p><strong>Q8. Alertmanager isn't paging though Prometheus shows alerts firing. Where do you look?</strong>
+1. <code>/alertmanager/#/alerts</code> — does Alertmanager see the alert?
+2. Routing tree — does it match? (<code>amtool alert config</code> to simulate).
+3. Receiver secrets — PagerDuty routing key correct, Slack webhook valid?
+4. Alertmanager logs for delivery errors (<code>level=error</code>).
+5. Clock skew between Prometheus and Alertmanager (TLS fails for cert validity windows).
+6. Inhibition — another alert suppressing this one?
+7. Silence — check for accidental long silences.</p>
+<p><strong>Q9. Design observability for a 200-microservice platform.</strong>
+- Instrumentation standard: every service emits RED metrics on <code>/metrics</code> (client lib), OTel traces on OTLP, structured JSON logs with <code>trace_id</code>.
+- <strong>Collection</strong>: Prometheus (pods + DaemonSets) → remote-write to Mimir; OTel Collector sidecars/DaemonSets → Tempo + Loki + Mimir; Fluent Bit/Vector tails container logs → Loki.
+- <strong>Storage</strong>: Mimir (metrics, 1y), Tempo (traces, 30d), Loki (logs, 30d), S3-backed.
+- <strong>Query</strong>: Grafana as single pane; dashboards per team provisioned from Git; shared RED dashboard template.
+- <strong>Alerting</strong>: Alertmanager (or Mimir ruler), multi-burn-rate SLO alerts per service, <code>DeadMansSwitch</code>.
+- <strong>SLOs as code</strong>: Sloth/Pyrra generate rules from YAML specs.
+- <strong>On-call</strong>: PagerDuty; runbooks in Git linked in alert annotations; blameless post-mortems in Confluence/Notion.</p>
+<p><strong>Q10. A trace shows a 500ms gap with no spans. Interpretation?</strong>
+Un-instrumented work between spans — a library/framework hop, a message queue wait, a thread-pool queue, or a network RTT. Fix:
+- Instrument the missing layer (OTel auto-instrumentation libraries cover most frameworks).
+- Add span attributes for queue wait time.
+- Correlate with host metrics (CPU throttling? GC pause?).</p>
+<p><strong>Q11. Prometheus WAL corruption after a node crash. Recovery?</strong>
+<code>prometheus_tsdb_wal_corruptions_total &gt; 0</code> or startup logs <code>truncated WAL</code>. Prometheus auto-repairs, dropping corrupt sections. Expect some data loss. Mitigations:
+- Remote-write to long-term storage (data not lost there).
+- HA pair: the other replica retains the gap.
+- Use PVCs on fast SSD with low fsync latency.
+- Never run on <code>emptyDir</code> in prod — any restart wipes state.</p>
+<p><strong>Q12. You want tenant-aware metrics but shared infra. Approach?</strong>
+- Label every metric with <code>tenant_id</code> at the source (bounded cardinality — number of tenants ≤ thousands).
+- Use <strong>Mimir</strong> or <strong>Cortex</strong> multi-tenancy (<code>X-Scope-OrgID</code> header isolates writes/reads per tenant).
+- Per-tenant dashboards via Grafana datasource variables.
+- Alerts can be per-tenant via label selectors, or global with tenant in the alert label.</p>
+<p><strong>Q13. Grafana dashboards drift from Git. How do you enforce "dashboards are code"?</strong>
+- Store JSON in Git; provision via sidecar ConfigMaps or <code>grafana-dashboards-operator</code> or <code>terraform-provider-grafana</code>.
+- Disable UI editing on provisioned dashboards (<code>allowUiUpdates: false</code>), or mark folders read-only.
+- CI check: UI-edited dashboards get exported nightly and diffed vs Git → open a PR or revert.</p>
+<p><strong>Q14. Logs cost explodes after a deploy. Options?</strong>
+- Identify top log-emitting services (<code>sum by (app) (rate({...}[5m]))</code> in Loki).
+- Reduce log verbosity for a known-chatty logger (log level per module).
+- Drop at ingestion (Vector/Fluent Bit <code>filter</code>: drop <code>DEBUG</code>, drop known noisy messages).
+- Sample less-important events (keep 1%).
+- For dev/stage, lower retention.
+- Move high-volume event streams (access logs, audit) to a cheaper store (S3 + Athena).</p>
+<p><strong>Q15. Traces are sampled at 1% — how do you ensure you catch errors?</strong>
+<strong>Tail-based sampling</strong> in the OTel Collector: keep every trace with any ERROR span and every trace over N ms, plus 1% baseline. Memory cost is bounded by <code>num_traces</code> in the sampler buffer.</p>
+<p><strong>Q16. Design an alert policy that respects business hours.</strong>
+- Severity <code>page</code>: 24/7.
+- Severity <code>ticket</code>: route to Jira, not paging.
+- Severity <code>business-hours-page</code>: route via <code>active_time_intervals</code> in Alertmanager (<code>active: workdays</code>); outside business hours, suppressed or routed to ticket queue.
+- Document explicitly in runbooks what "wake someone up" means.</p>
+<p><strong>Q17. Prometheus <code>scrape_duration_seconds</code> is spiking near scrape interval. Risk and fix?</strong>
+Risk: next scrape will be delayed or skipped → gaps in data. Causes: too many metrics per target, slow exporter. Fix:
+- Reduce metrics per scrape (drop at source or <code>metric_relabel_configs</code>).
+- Longer <code>scrape_interval</code> for that target.
+- Vertical scale the exporter.
+- Shard scrapes across multiple Prometheus (team or namespace-based).</p>
+<p><strong>Q18. How do you implement progressive delivery with observability-driven rollback?</strong>
+Argo Rollouts / Flagger with <code>AnalysisTemplate</code> querying Prometheus:
+- Success rate <code>&gt; 99.5%</code> and p99 latency <code>&lt; 500 ms</code> for the new version over 5 min.
+- If analysis fails N times, abort canary → auto-rollback.
+- Add a human escape hatch: anyone in the on-call group can <code>kubectl argo rollouts abort &lt;ro&gt;</code> and ticket for RCA.</p>
+<p><strong>Q19. Incident: payments API p99 jumped 5× and error budget burned 80% in 1h. On-call playbook.</strong>
+1. <strong>Stop the bleeding</strong> — if a recent deploy correlates, roll back (<code>kubectl rollout undo</code> or Argo Rollouts <code>abort</code>). This is the single highest-leverage action.
+2. Open an <strong>incident channel</strong> (Slack) + start a Google doc timeline.
+3. Check golden signals dashboard per service dependency; identify where latency enters the chain.
+4. Inspect traces for the slow requests (Tempo link from exemplar).
+5. If upstream dep (payment processor), fail over to secondary; add a circuit breaker.
+6. Communicate to stakeholders at agreed cadence (every 15m).
+7. After mitigation: <strong>blameless post-mortem</strong> within 5 business days; action items with owners/dates; track to closure.</p>
+<p><strong>Q20. Design DR and audit for observability data for compliance (SOX/HIPAA).</strong>
+- <strong>Retention</strong>: metrics 13 months, logs 1–7 years per class (audit logs on separate retention), traces 30–90 days.
+- <strong>Immutability</strong>: S3 Object Lock / blob immutability policies on audit log tier.
+- <strong>Encryption</strong>: SSE-KMS or CMK; keys rotated.
+- <strong>Access</strong>: separate IAM/RBAC for "read audit logs" (small group) from general observability (dev-wide); all access logged to a different tenant.
+- <strong>DR</strong>: cross-region replication for the observability storage; test restore quarterly.
+- <strong>Tamper evidence</strong>: hash chain or append-only store (e.g., CloudTrail Lake); signed exports to satisfy auditors.
+- <strong>Change control</strong>: alert rule changes via PR; audit log of silences (who silenced what, when).</p>
+<hr>
+<p><strong>End of Module 8.</strong> Reply <strong>"Next"</strong> to continue with Module 9 — 5 End-to-End Real-World Capstone Projects.</p></body></html>

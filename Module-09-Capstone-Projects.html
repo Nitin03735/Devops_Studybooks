@@ -1,0 +1,1069 @@
+<!doctype html><html><head><meta charset='utf-8'><title>Module 09 Capstone Projects</title>
+<style>
+  :root { --fg:#1f2328; --muted:#656d76; --accent:#0969da; --code-bg:#f6f8fa;
+          --border:#d0d7de; --heading:#0b1220; --kbd:#1f2937; }
+  * { box-sizing: border-box; }
+  html, body { margin:0; padding:0; }
+  body {
+    font-family: -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    color: var(--fg); line-height: 1.55; font-size: 11.5pt;
+    padding: 28px 44px 60px 44px;
+  }
+  h1, h2, h3, h4 { color: var(--heading); line-height: 1.25; margin-top: 1.6em; }
+  h1 { font-size: 26pt; border-bottom: 2px solid var(--border); padding-bottom: 8px; margin-top: 0; }
+  h2 { font-size: 18pt; border-bottom: 1px solid var(--border); padding-bottom: 6px; }
+  h3 { font-size: 14pt; }
+  h4 { font-size: 12pt; color: var(--accent); }
+  p  { margin: .6em 0; }
+  a  { color: var(--accent); text-decoration: none; }
+  strong { color: #111; }
+  blockquote {
+    margin: 1em 0; padding: .4em 1em; color: var(--muted);
+    border-left: 4px solid var(--border); background: #f8fafc;
+  }
+  ul, ol { padding-left: 1.4em; }
+  li { margin: .18em 0; }
+  code {
+    font-family: "Cascadia Code", Consolas, "SF Mono", Menlo, monospace;
+    background: var(--code-bg); padding: .12em .35em; border-radius: 4px;
+    font-size: 92%;
+  }
+  pre {
+    background: var(--code-bg); padding: 12px 14px; border-radius: 6px;
+    border: 1px solid var(--border); overflow-x: auto; font-size: 9.5pt; line-height: 1.45;
+    page-break-inside: avoid;
+  }
+  pre code { background: transparent; padding: 0; font-size: inherit; }
+  table {
+    border-collapse: collapse; margin: 1em 0; width: 100%; font-size: 10.5pt;
+    page-break-inside: avoid;
+  }
+  th, td { border: 1px solid var(--border); padding: 6px 10px; text-align: left; vertical-align: top; }
+  th { background: #f6f8fa; }
+  tr:nth-child(2n) td { background: #fbfcfd; }
+  hr { border: none; border-top: 1px solid var(--border); margin: 2em 0; }
+
+  /* Question headings look (bold inline) */
+  p strong:first-child { color: #0b1220; }
+
+  /* Print tweaks */
+  @page { size: A4; margin: 14mm 14mm 16mm 14mm; }
+  h1, h2, h3 { page-break-after: avoid; }
+  pre, table, blockquote { page-break-inside: avoid; }
+
+  /* Title header */
+  .doc-header {
+    border: 1px solid var(--border); border-radius: 8px;
+    padding: 14px 18px; background: linear-gradient(180deg,#f8fafc,#ffffff);
+    margin-bottom: 20px;
+  }
+  .doc-header .meta { color: var(--muted); font-size: 10pt; margin-top: 4px; }
+</style>
+</head><body><div class="doc-header"><div style="font-weight:700;font-size:14pt;">DevOps Interview Study Book &amp; Fast-Track Runbook</div><div class="meta">File: Module-09-Capstone-Projects.md</div></div><h1 id="module-9-5-end-to-end-real-world-capstone-projects">Module 9 — 5 End-to-End Real-World Capstone Projects</h1>
+<blockquote>
+<p>Part of the <strong>DevOps Interview Study Book &amp; Fast-Track Runbook</strong>
+Module 9 integrates everything from Modules 1–8 into <strong>five distinct end-to-end architectures</strong>. For each:
+<strong>Business Context → Architecture Diagram → Full Tech Stack → Key Design Decisions → CI/CD → Observability → Security/Compliance → Cost &amp; Scaling → Pitfalls → Interview Talking Points</strong>.</p>
+</blockquote>
+<hr>
+<h2 id="table-of-contents">Table of Contents</h2>
+<ol>
+<li><a href="#capstone-1--microservices-on-eks-with-gitops">Capstone 1 — Microservices on EKS with GitOps</a></li>
+<li><a href="#capstone-2--hybrid-cloud-deployment-on-aks">Capstone 2 — Hybrid Cloud Deployment on AKS</a></li>
+<li><a href="#capstone-3--serverless--containerized-hybrid">Capstone 3 — Serverless + Containerized Hybrid</a></li>
+<li><a href="#capstone-4--high-compliance-enterprise-pipeline">Capstone 4 — High-Compliance Enterprise Pipeline</a></li>
+<li><a href="#capstone-5--disaster-recovery-multi-region-setup">Capstone 5 — Disaster Recovery Multi-Region Setup</a></li>
+</ol>
+<hr>
+<h2 id="capstone-1-microservices-on-eks-with-gitops">Capstone 1 — Microservices on EKS with GitOps</h2>
+<h3 id="business-context">Business Context</h3>
+<p>Consumer SaaS company. ~40 microservices (Node + Go). 3 engineering teams. Goal: every commit to <code>main</code> reaches production in &lt;30 min, zero-downtime, with automatic rollback if SLOs degrade.</p>
+<h3 id="architecture-ascii">Architecture (ASCII)</h3>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code>                        ┌────────────────────┐
+  Users ──► Route53 ───►│ CloudFront + WAF   │
+                        └─────────┬──────────┘
+                                  │
+                        ┌─────────▼──────────┐
+                        │ Internet-facing ALB│ (per public service)
+                        └─────────┬──────────┘
+                                  │ (ALB targets pod IPs via LB Controller)
+            ┌────────── EKS Cluster (prod, us-east-1, 3 AZs) ──────────┐
+            │  Istio Ambient Mesh (mTLS + policy)                       │
+            │   ┌────────────┐ ┌────────────┐ ┌────────────┐            │
+            │   │ orders-api │ │ users-api  │ │ catalog-api│ ...40 svcs │
+            │   └─────┬──────┘ └─────┬──────┘ └─────┬──────┘            │
+            │         ▼              ▼              ▼                   │
+            │   ┌────────────────────────────────────────┐              │
+            │   │ Argo Rollouts (canary w/ Prom analysis)│              │
+            │   └────────────────────────────────────────┘              │
+            │                                                           │
+            │   Karpenter (node JIT) · AWS LB Controller · CoreDNS      │
+            │   NodeLocal DNSCache · External Secrets · Cert-Manager    │
+            └────────────────────────────┬──────────────────────────────┘
+                                         │
+      ┌────────────┬──────────┬──────────┼──────────┬──────────┐
+      ▼            ▼          ▼          ▼          ▼          ▼
+  Aurora       Elasticache    MSK       OpenSearch  S3        Secrets
+ PostgreSQL     Redis       Kafka       (logs)              Manager
+(Multi-AZ)   (cluster mode)  (3-AZ)     (via Fluent Bit)   (per-svc)
+
+      ┌─────────────────── GitOps / Observability ───────────────────┐
+      │ Argo CD (mgmt cluster) → syncs manifests repo → EKS clusters │
+      │ Prometheus (2x HA) → remote-write → Grafana Mimir (S3)       │
+      │ Tempo (traces) · Loki (logs) · Grafana (UI, SSO)             │
+      │ Alertmanager → PagerDuty + Slack                             │
+      └──────────────────────────────────────────────────────────────┘
+</code></pre></div>
+
+<h3 id="full-tech-stack">Full Tech Stack</h3>
+<table>
+<thead>
+<tr>
+<th>Layer</th>
+<th>Choice</th>
+<th>Why</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Cloud</td>
+<td>AWS, multi-AZ us-east-1</td>
+<td>Mature EKS/VPC CNI ecosystem</td>
+</tr>
+<tr>
+<td>Compute</td>
+<td>EKS 1.30 + <strong>Karpenter</strong></td>
+<td>Faster node provisioning, Spot + Graviton mix</td>
+</tr>
+<tr>
+<td>Networking</td>
+<td>Istio <strong>Ambient Mesh</strong></td>
+<td>mTLS everywhere, policy, no sidecar overhead</td>
+</tr>
+<tr>
+<td>Ingress</td>
+<td>ALB via AWS LB Controller (<code>ip</code> target type)</td>
+<td>Pod IP routing, no NodePort hop</td>
+</tr>
+<tr>
+<td>CI</td>
+<td>GitHub Actions (OIDC → AWS)</td>
+<td>SHA-pinned actions, matrix, reusable workflows</td>
+</tr>
+<tr>
+<td>CD</td>
+<td><strong>Argo CD</strong> + <strong>Argo Rollouts</strong></td>
+<td>Pull model, canary with metric gates</td>
+</tr>
+<tr>
+<td>IaC</td>
+<td>Terraform (per-env dirs) + modules pinned by git tag</td>
+<td>Env isolation, reviewable PRs</td>
+</tr>
+<tr>
+<td>State</td>
+<td>S3 (versioned + MFA delete + KMS) + DynamoDB locks</td>
+<td>Battle-tested backend</td>
+</tr>
+<tr>
+<td>Secrets</td>
+<td><strong>External Secrets</strong> from AWS Secrets Manager</td>
+<td>IRSA auth, rotation centralized</td>
+</tr>
+<tr>
+<td>Data</td>
+<td>Aurora PostgreSQL (Multi-AZ), ElastiCache Redis, MSK Kafka</td>
+<td>Managed, cross-AZ</td>
+</tr>
+<tr>
+<td>Observability</td>
+<td>Prometheus → Mimir, Tempo, Loki, Grafana (SSO), PagerDuty</td>
+<td>Open stack, multi-tenant</td>
+</tr>
+<tr>
+<td>Security</td>
+<td>Pod Security Admission <code>restricted</code>, Kyverno, Falco, cosign</td>
+<td>Defense in depth</td>
+</tr>
+</tbody>
+</table>
+<h3 id="key-design-decisions">Key Design Decisions</h3>
+<ol>
+<li><strong>One Argo CD hub cluster → spoke clusters per env.</strong> Prod blast radius isolated; same model regardless of tenant count.</li>
+<li><strong>Pin container images by digest</strong> (<code>image@sha256:...</code>) — deploys reproducible across time; rollback is "redeploy prior SHA".</li>
+<li><strong>Argo Rollouts canary with Prometheus <code>AnalysisTemplate</code></strong> on success rate + p99 → <strong>auto-abort</strong> if SLI regresses during rollout.</li>
+<li><strong>Karpenter &gt; Cluster Autoscaler</strong> for 60-sec scale-up, better Spot bin-packing, consolidates underused nodes.</li>
+<li><strong>Istio Ambient</strong> (no sidecars) — cut resource overhead ~30% and simplified pod lifecycle vs sidecar mesh.</li>
+<li><strong>IRSA</strong> for every pod needing AWS APIs. Zero static keys.</li>
+<li><strong><code>terminationGracePeriodSeconds: 45</code> + <code>preStop sleep 15</code></strong> on every workload → no 502s during rollouts.</li>
+<li><strong>ApplicationSet with <code>git</code> generator</strong> pointing to <code>services/*</code> dir → adding a new service is one PR in the manifests repo.</li>
+</ol>
+<h3 id="cicd-flow">CI/CD Flow</h3>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code>  dev PR  → GitHub Actions
+            ├── unit tests (matrix: node 18/20)
+            ├── Trivy image scan (HIGH/CRITICAL fail)
+            ├── SBOM (CycloneDX) + cosign sign + SLSA provenance
+            └── docker build → push to ECR (tag = &lt;sha&gt;)
+                       │
+  merge main          ▼
+  (image-updater) ─► commits new tag to manifests repo
+                       │
+  Argo CD watches ◄────┘
+       │
+       └── Rollouts canary: 5% → analysis → 25% → 50% → 100%
+              │
+              └── fail analysis → auto-abort → notify Slack + PagerDuty
+</code></pre></div>
+
+<h3 id="observability">Observability</h3>
+<ul>
+<li>Every service exposes <code>/metrics</code> (RED pattern via client library) and OTLP traces.</li>
+<li>Prometheus (HA pair) scrapes all pods; remote-writes to Mimir (13-mo retention).</li>
+<li>OTel Collector DaemonSet → Tempo (tail-sampling: keep errors + slow + 2% baseline).</li>
+<li>Fluent Bit → Loki with <code>trace_id</code> log labels for cross-pillar correlation.</li>
+<li><strong>SLO-as-code</strong> via Sloth: one YAML per service → auto-generated recording + multi-burn-rate alerts.</li>
+<li>Grafana dashboards provisioned from Git (<code>terraform-provider-grafana</code>).</li>
+</ul>
+<h3 id="security-compliance">Security / Compliance</h3>
+<ul>
+<li>OIDC-federated GitHub → AWS (no long-lived keys).</li>
+<li>Pod Security Admission <code>restricted</code> on every namespace.</li>
+<li>Kyverno policies: signed images only (cosign verify), no <code>:latest</code>, resource limits present, labels enforced.</li>
+<li>Falco for runtime anomaly detection (shell in container, sensitive mounts).</li>
+<li>Default-deny NetworkPolicy per namespace; Istio mTLS STRICT.</li>
+<li>Secrets never in Git; External Secrets with IRSA + Secrets Manager.</li>
+<li>CloudTrail org trail → central S3 → Athena; GuardDuty + Security Hub enabled.</li>
+</ul>
+<h3 id="cost-scaling">Cost &amp; Scaling</h3>
+<ul>
+<li>Karpenter mixes m6i/m6a/c7g families + 70% Spot for non-critical workloads → ~40% lower EC2 bill.</li>
+<li>Single Ingress ALB per public domain, path-routed to services → avoids per-service LB cost.</li>
+<li>gp3 everywhere (decoupled IOPS); <code>Retain</code> reclaimPolicy on stateful PVCs.</li>
+<li>Right-sizing via VPA recommender + quarterly audit.</li>
+<li>S3 Intelligent-Tiering for Loki/Mimir backing buckets.</li>
+</ul>
+<h3 id="common-pitfalls-and-how-this-architecture-avoids-them">Common Pitfalls (and how this architecture avoids them)</h3>
+<table>
+<thead>
+<tr>
+<th>Pitfall</th>
+<th>Avoidance</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Image <code>:latest</code> in prod</td>
+<td>Admission policy rejects; tags pinned by SHA</td>
+</tr>
+<tr>
+<td>Argo CD fights HPA on replicas</td>
+<td><code>ignoreDifferences</code> on <code>spec.replicas</code> + SSA</td>
+</tr>
+<tr>
+<td>502s during rollouts</td>
+<td><code>preStop sleep 15</code> + grace period + ALB retry</td>
+</tr>
+<tr>
+<td>Secret in Git</td>
+<td>ESO + pre-commit <code>gitleaks</code></td>
+</tr>
+<tr>
+<td>Cardinality explosion</td>
+<td><code>write_relabel_configs</code> drop + ServiceMonitor review</td>
+</tr>
+<tr>
+<td>Pods survive AZ loss but service dies</td>
+<td><code>topologySpreadConstraints</code> on zone; PDB <code>minAvailable: 2</code></td>
+</tr>
+</tbody>
+</table>
+<h3 id="interview-talking-points">Interview Talking Points</h3>
+<ul>
+<li><strong>"Why Argo Rollouts over native Deployments?"</strong> → metric-gated progressive delivery with automatic rollback; native rolling updates are blind to SLIs.</li>
+<li><strong>"Why GitOps instead of CI pushing kubectl?"</strong> → single source of truth + continuous reconciliation + no prod creds in CI.</li>
+<li><strong>"How do you deploy 40 services without stepping on each other?"</strong> → ApplicationSet generator per service dir, independent sync, per-service AppProject RBAC.</li>
+<li><strong>"How do you prove a deployment didn't cause a regression?"</strong> → correlate deploy annotation marker on SLO dashboard; error budget burn attributed by time window.</li>
+</ul>
+<hr>
+<h2 id="capstone-2-hybrid-cloud-deployment-on-aks">Capstone 2 — Hybrid Cloud Deployment on AKS</h2>
+<h3 id="business-context_1">Business Context</h3>
+<p>Enterprise healthcare SaaS (HIPAA). PHI must stay in on-prem OpenShift (regulatory). Stateless front-end + analytics scale on <strong>AKS</strong>. Needs private connectivity, single identity, unified observability, zero PHI leaving on-prem.</p>
+<h3 id="architecture">Architecture</h3>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code>                         Users (HTTPS)
+                              │
+                     ┌────────▼───────────┐
+                     │ Azure Front Door   │ (global anycast + WAF)
+                     └────────┬───────────┘
+                              │
+                     ┌────────▼───────────┐
+                     │ App Gateway (WAF)  │ (regional ingress)
+                     └────────┬───────────┘
+                              │
+             ┌────────── AKS (prod, eastus2, 3 zones) ──────────┐
+             │ Azure CNI · Cilium NetworkPolicy · Workload ID   │
+             │  ┌──────────────────────────────────────────┐    │
+             │  │ frontend  analytics  jobs (stateless)    │    │
+             │  └──────────────────────────────────────────┘    │
+             │  Argo CD · External Secrets (Key Vault)          │
+             └──────────────────────────┬───────────────────────┘
+                                        │
+     ExpressRoute (Private Peering) ────┼──── On-prem DC
+     +  Private DNS Zone resolution     │
+                                        ▼
+             ┌─────── OpenShift (on-prem, PHI) ───────┐
+             │  patient-records-api (REST+mTLS)       │
+             │  Oracle 19c  · Vault (secrets)         │
+             │  Prometheus / Fluentd ──► Azure Monitor│
+             └────────────────────────────────────────┘
+
+  Identity: Microsoft Entra ID tenant (SSO for AKS, Azure, OpenShift via OIDC/SAML)
+  Observability: Azure Monitor (metrics+logs) + Grafana + Tempo
+  CI: Azure DevOps (self-hosted agents in on-prem + MS-hosted for public) with WIF
+</code></pre></div>
+
+<h3 id="full-tech-stack_1">Full Tech Stack</h3>
+<table>
+<thead>
+<tr>
+<th>Layer</th>
+<th>On-prem (PHI)</th>
+<th>Azure (non-PHI)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Compute</td>
+<td>OpenShift 4.14</td>
+<td>AKS 1.30</td>
+</tr>
+<tr>
+<td>DB</td>
+<td>Oracle 19c RAC</td>
+<td>Cosmos DB (SQL API) for analytics, Azure Cache for Redis</td>
+</tr>
+<tr>
+<td>Secrets</td>
+<td>HashiCorp Vault</td>
+<td>Azure Key Vault (ESO)</td>
+</tr>
+<tr>
+<td>Ingress</td>
+<td>OpenShift Route</td>
+<td>Front Door → App Gateway</td>
+</tr>
+<tr>
+<td>Mesh</td>
+<td>Red Hat Service Mesh (Istio)</td>
+<td>Istio</td>
+</tr>
+<tr>
+<td>CI/CD</td>
+<td>Azure DevOps (self-hosted agent pool in on-prem VNet)</td>
+<td>Azure DevOps (MS-hosted + WIF)</td>
+</tr>
+<tr>
+<td>IaC</td>
+<td>Ansible for OpenShift / baremetal</td>
+<td>Terraform + Bicep</td>
+</tr>
+<tr>
+<td>Observability</td>
+<td>Prom/Fluentd → Azure Monitor private link</td>
+<td>Azure Monitor + Grafana Managed</td>
+</tr>
+<tr>
+<td>Identity</td>
+<td>Entra ID (via OIDC to OpenShift OAuth)</td>
+<td>Entra ID + Workload Identity</td>
+</tr>
+<tr>
+<td>Network</td>
+<td>ExpressRoute private peering</td>
+<td>VNet peered to hub</td>
+</tr>
+</tbody>
+</table>
+<h3 id="key-design-decisions_1">Key Design Decisions</h3>
+<ol>
+<li><strong>PHI stays on-prem.</strong> APIs that touch PHI run only in OpenShift; AKS calls them via <strong>mTLS over ExpressRoute</strong> with Istio federation (SPIRE/SPIFFE for identity).</li>
+<li><strong>Single identity plane (Entra ID).</strong> OpenShift OAuth federates with Entra → one SSO for dev, cluster admin, and app auth.</li>
+<li><strong>Private DNS resolution via DNS forwarders</strong> in the hub VNet → on-prem Infoblox/BIND; split-horizon avoids leaking private names.</li>
+<li><strong>Unified GitOps</strong>: Argo CD instance per cluster (two separate blast radii), both syncing from the same central manifests repo (separate paths per cluster).</li>
+<li><strong>Unified observability</strong>: on-prem Prometheus remote-writes to <strong>Azure Monitor</strong> via Private Link; Grafana Managed queries both.</li>
+<li><strong>Change audit across both clouds</strong>: on-prem Vault audit logs + Azure Activity Log → Microsoft Sentinel SIEM.</li>
+</ol>
+<h3 id="cicd-flow_1">CI/CD Flow</h3>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code>Repo (Azure DevOps)
+  ├── frontend (AKS)      ─► pipeline uses WIF to Azure, pushes to ACR, updates manifests
+  ├── analytics (AKS)     ─► same
+  └── patient-records     ─► pipeline runs on SELF-HOSTED agent in on-prem VNet,
+                             pushes to on-prem Quay, updates OpenShift manifests
+                             (never has outbound internet; secrets from Vault)
+
+Argo CD (per cluster) ─► syncs matching path in manifests repo
+                     ─► progressive delivery via OpenShift Argo Rollouts / Flagger
+</code></pre></div>
+
+<h3 id="observability_1">Observability</h3>
+<ul>
+<li><strong>Azure Monitor</strong> as the common sink. On-prem Prometheus remote-writes over Private Link.</li>
+<li>Grafana Managed queries Azure Monitor + Log Analytics + any direct Prometheus.</li>
+<li>Trace propagation (W3C <code>traceparent</code>) across the ExpressRoute hop → full span tree even for cross-cloud calls.</li>
+<li>SLO dashboards per user journey; alerting via Alertmanager → PagerDuty.</li>
+</ul>
+<h3 id="security-compliance-hipaa">Security / Compliance (HIPAA)</h3>
+<ul>
+<li>Technical safeguards:</li>
+<li>Encryption in transit: mTLS enforced via Istio / OpenShift SM; TLS 1.2+ everywhere.</li>
+<li>Encryption at rest: Oracle TDE on-prem; Azure Disk encryption + CMK (customer-managed key in Key Vault HSM).</li>
+<li>Access controls: Entra ID + PIM (just-in-time elevation), hardware MFA for privileged roles.</li>
+<li>Audit logs: OpenShift audit + CloudTrail-equivalent in Azure (Activity + Diagnostic) → Sentinel; 7-year retention on PHI access logs.</li>
+<li>Administrative safeguards: BAA with Microsoft; change management via Jira integrated with pipeline approvals.</li>
+<li>Physical safeguards: on-prem DC SOC-2; Azure regions compliant.</li>
+<li><strong>No PHI leaves on-prem</strong> — enforced by Istio AuthorizationPolicy + egress gateway allowlists + DLP scanning on cross-boundary API responses.</li>
+</ul>
+<h3 id="cost-scaling_1">Cost &amp; Scaling</h3>
+<ul>
+<li>AKS uses auto-scaled user node pools (Spot for batch, On-Demand for user-facing).</li>
+<li>On-prem baseline sized for peak PHI workloads; spill-over analytics push to AKS (Cosmos DB).</li>
+<li>ExpressRoute bandwidth metered — monitor and alert on spike (indicator of accidental large transfer).</li>
+</ul>
+<h3 id="common-pitfalls">Common Pitfalls</h3>
+<table>
+<thead>
+<tr>
+<th>Pitfall</th>
+<th>Avoidance</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>PHI accidentally in Azure logs</td>
+<td>Log scrubber + DLP scan; per-app allow-list of fields exported</td>
+</tr>
+<tr>
+<td>Expensive cross-cloud chatter</td>
+<td>Cache reference data in AKS; only authorize/lookup over ExpressRoute</td>
+</tr>
+<tr>
+<td>Double identity systems</td>
+<td>Federate OpenShift to Entra via OIDC; single SSO</td>
+</tr>
+<tr>
+<td>Divergent manifests between clusters</td>
+<td>Same repo, per-cluster path overlays via Kustomize</td>
+</tr>
+</tbody>
+</table>
+<h3 id="interview-talking-points_1">Interview Talking Points</h3>
+<ul>
+<li><strong>"How do you keep PHI on-prem while still enabling cloud-scale analytics?"</strong> → de-identified feed over ExpressRoute; AuthZ Policy + egress gateway hard-stop on identifiers.</li>
+<li><strong>"How is identity unified?"</strong> → Entra ID as the single IdP; OpenShift OAuth + AKS Workload Identity both federate.</li>
+<li><strong>"What's the cost of hybrid?"</strong> → ExpressRoute bandwidth, dual ops (on-prem + cloud), skill matrix (OpenShift + AKS). Offset by compliance satisfaction and elastic scale for non-PHI.</li>
+</ul>
+<hr>
+<h2 id="capstone-3-serverless-containerized-hybrid">Capstone 3 — Serverless + Containerized Hybrid</h2>
+<h3 id="business-context_2">Business Context</h3>
+<p>Event-driven startup. Burst traffic (webhook ingestion, async processing), long-running stateful workers (ML inference). Minimize ops burden and ride-the-line on cost: use <strong>Lambda</strong> where it fits, <strong>EKS + Fargate</strong> where Lambda limits bite.</p>
+<h3 id="architecture_1">Architecture</h3>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code>Webhooks / APIs ──► API Gateway (HTTP APIs, JWT authorizer)
+                       │
+                       ├── /ingest       ─► Lambda (Node, 1 GB, 30s)   ─► SQS ─► ...
+                       ├── /events       ─► Lambda ─► EventBridge
+                       └── /predict      ─► ALB ───► EKS Fargate (python ML pod, GPU)
+
+Async queues ──► SQS ──► Lambda consumers (batch size 10, concurrency 100)
+                      └─► DLQ (3 retries) ─► DLQ Lambda alerts PagerDuty
+
+Workflow orchestration: Step Functions Standard
+   ├── step1: Lambda  (enrich)
+   ├── step2: Fargate task (long-running transcoder, 15m–1h)
+   └── step3: Lambda  (notify)
+
+Data:
+  - DynamoDB (single-table design, on-demand)
+  - S3 (artifacts, versioning + lifecycle)
+  - Aurora Serverless v2 PostgreSQL (metadata)
+
+Observability:
+  - CloudWatch Logs + Metrics + X-Ray (traces)
+  - Datadog for unified view + SLO tracking
+</code></pre></div>
+
+<h3 id="full-tech-stack_2">Full Tech Stack</h3>
+<table>
+<thead>
+<tr>
+<th>Workload Type</th>
+<th>Where</th>
+<th>Why</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>HTTP ingestion (short, bursty)</td>
+<td>Lambda behind API Gateway</td>
+<td>Auto-scale to 0, pay per request, cold start acceptable (&lt;200 ms)</td>
+</tr>
+<tr>
+<td>Async processors (idempotent)</td>
+<td>Lambda + SQS</td>
+<td>Built-in retry/DLQ/backoff</td>
+</tr>
+<tr>
+<td>ML inference (GPU, &gt;15 min)</td>
+<td>EKS Fargate / GPU node group</td>
+<td>Lambda 15-min + 10 GB mem too small; GPU needed</td>
+</tr>
+<tr>
+<td>Orchestration (multi-step jobs)</td>
+<td>Step Functions Standard</td>
+<td>Visual, retry/catch per step, mixes Lambda + ECS/Fargate</td>
+</tr>
+<tr>
+<td>State</td>
+<td>DynamoDB + S3 + Aurora Serverless v2</td>
+<td>Serverless scale-to-zero (Aurora v2 min ACU = 0.5)</td>
+</tr>
+<tr>
+<td>CI/CD</td>
+<td>GitHub Actions + SAM / CDK</td>
+<td>Tight Lambda tooling; CDK for TypeScript IaC</td>
+</tr>
+<tr>
+<td>Observability</td>
+<td>CloudWatch + Datadog</td>
+<td>Datadog for cross-service correlation + SLOs</td>
+</tr>
+</tbody>
+</table>
+<h3 id="key-design-decisions_2">Key Design Decisions</h3>
+<ol>
+<li><strong>Start serverless by default; escape to containers only when Lambda hits a limit</strong> (15-min timeout, 10 GB mem, GPU, long-lived connections like WebSockets).</li>
+<li><strong>Idempotency keys</strong> on every message handler (DynamoDB conditional writes) — SQS at-least-once delivery.</li>
+<li><strong>Provisioned Concurrency</strong> on latency-sensitive Lambdas (<code>/ingest</code>) to kill cold starts; cost-controlled with <code>AutoScaling</code> on provisioned conc based on utilization.</li>
+<li><strong>Step Functions Standard</strong> (not Express) for long workflows — durable, replayable, 1-year retention.</li>
+<li><strong>Single-table DynamoDB design</strong> — fewer tables = cheaper scaling + atomic multi-item operations via <code>TransactWriteItems</code>.</li>
+<li><strong>Fargate for GPU/long-running</strong>, not EC2 nodes — zero node ops.</li>
+<li><strong>X-Ray + Datadog APM</strong> — X-Ray native integration gives free span data from Lambda/API GW; Datadog adds dashboards + SLOs.</li>
+</ol>
+<h3 id="cicd-flow_2">CI/CD Flow</h3>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code>GH Actions (OIDC → AWS):
+  ├── unit tests (Node + Python)
+  ├── sam build / cdk synth
+  ├── security scan (bandit, npm audit, Trivy for containers)
+  ├── sam deploy / cdk deploy --strict  (CloudFormation change-set)
+  └── Lambda alias canary:
+        AWS CodeDeploy preference 'Canary10Percent5Minutes'
+        CloudWatch alarm = auto-rollback
+</code></pre></div>
+
+<ul>
+<li>For Fargate services: image in ECR tagged by SHA; CDK updates ECS service → wait for <code>services-stable</code>.</li>
+</ul>
+<h3 id="observability_2">Observability</h3>
+<ul>
+<li>Every Lambda has structured JSON logs (CloudWatch Logs) + X-Ray tracing enabled.</li>
+<li>EMF (Embedded Metric Format) for custom metrics → CloudWatch without PutMetricData calls (cheap, high-volume).</li>
+<li>Datadog Forwarder Lambda streams CloudWatch to Datadog; APM auto-correlates traces.</li>
+<li>SLOs in Datadog on per-endpoint error rate + p99; burn-rate alerts to PagerDuty.</li>
+<li>Step Functions execution history is the audit log for long jobs.</li>
+</ul>
+<h3 id="security">Security</h3>
+<ul>
+<li><strong>Per-function IAM role</strong> (least privilege). No shared Lambda role.</li>
+<li>API Gateway JWT authorizer via Cognito or Entra ID.</li>
+<li>Secrets in Secrets Manager; Lambda reads once per execution, cached in container.</li>
+<li>VPC endpoints for S3/DynamoDB/Secrets Manager → no NAT required for Lambdas in VPC.</li>
+<li>WAF on API Gateway for rate limit + geo-block + common exploit rules.</li>
+<li>GuardDuty + Security Hub + IAM Access Analyzer.</li>
+</ul>
+<h3 id="cost-scaling_2">Cost &amp; Scaling</h3>
+<ul>
+<li>Lambda cost scales linearly with traffic; <strong>no idle cost</strong>.</li>
+<li>Provisioned Concurrency only on latency-critical paths (small subset) → predictable low cold-start cost.</li>
+<li>Fargate billed per second per vCPU/GB; use ARM64 (Graviton) Fargate for 20% savings.</li>
+<li>Aurora Serverless v2 scales to 0.5 ACU idle → ~$30/mo baseline.</li>
+<li>Cost Explorer dashboard; budget alerts per team.</li>
+</ul>
+<h3 id="common-pitfalls_1">Common Pitfalls</h3>
+<table>
+<thead>
+<tr>
+<th>Pitfall</th>
+<th>Avoidance</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Lambda runaway cost on infinite loop</td>
+<td>Reserved concurrency cap per function</td>
+</tr>
+<tr>
+<td>SQS DLQ silently filling</td>
+<td>Alarm on <code>ApproximateNumberOfMessagesVisible</code> on DLQ &gt; 0</td>
+</tr>
+<tr>
+<td>Cold starts on login endpoints</td>
+<td>Provisioned Concurrency + Lambda SnapStart (Java)</td>
+</tr>
+<tr>
+<td>X-Ray costs &gt; compute cost</td>
+<td>Sampling rules; keep errors + 5% baseline</td>
+</tr>
+<tr>
+<td>DynamoDB hot partition</td>
+<td>PK includes date/hash suffix; <code>AdaptiveCapacity</code> on</td>
+</tr>
+<tr>
+<td>Step Functions state too large</td>
+<td>Pass by reference (S3 pointer), not by value</td>
+</tr>
+</tbody>
+</table>
+<h3 id="interview-talking-points_2">Interview Talking Points</h3>
+<ul>
+<li><strong>"When would you NOT pick serverless?"</strong> → &gt;15-min work, GPU/large mem, persistent connections (WS/gRPC long-lived), extreme throughput where per-request cost &gt; per-hour EC2, or when cold starts are unacceptable and Provisioned Concurrency cost outweighs EC2.</li>
+<li><strong>"How do you handle Lambda cold starts for a login API?"</strong> → Provisioned Concurrency sized to p95 traffic + autoscaling; keep deployment package tiny; <code>init</code> outside handler; SnapStart on Java.</li>
+<li><strong>"How do you ensure exactly-once processing from SQS?"</strong> → Idempotency keys stored in DynamoDB with <code>ConditionExpression</code> on insert; dedupe window per business rule.</li>
+</ul>
+<hr>
+<h2 id="capstone-4-high-compliance-enterprise-pipeline">Capstone 4 — High-Compliance Enterprise Pipeline</h2>
+<h3 id="business-context_3">Business Context</h3>
+<p>Global bank. Regulatory: SOX, PCI-DSS, GDPR. Every change to production requires two-reviewer approval tied to a Jira CR; full immutable audit trail; zero direct human access to prod; image + manifest signing; air-gapped artifact repos. Target: pipeline passes auditor review out-of-the-box.</p>
+<h3 id="architecture_2">Architecture</h3>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code>┌──────────────── Developers ───────────────┐
+│  Push to feature branch                   │
+└──────┬────────────────────────────────────┘
+       │
+   ┌───▼────┐  (signed commits required)
+   │ GitHub │   Branch protection + CODEOWNERS + 2 reviewers
+   │ Enterprise
+   └───┬────┘
+       │ PR
+┌──────▼──────────── Jenkins (hardened) ────────────────┐
+│ 1. Checkout (verify commit signatures)                │
+│ 2. SAST (Checkmarx) · SCA (Snyk) · secret scan        │
+│ 3. Unit + integration tests                           │
+│ 4. Build artifact → sign with cosign (key in HSM)     │
+│ 5. SBOM (CycloneDX) → push to central registry        │
+│ 6. SLSA Level 3 provenance attestation                │
+│ 7. Push image to **internal Artifactory** (air-gapped)│
+│ 8. OPA policy check (naming, tags, size, base image)  │
+└──────┬────────────────────────────────────────────────┘
+       │ (plan uploaded as artifact)
+       ▼
+┌──────────────── Change Advisory Board gate ───────────┐
+│ ServiceNow CR with Jira link, risk score, roll-back   │
+│ 2 approvers (dev lead + SRE)                          │
+│ Scheduled maintenance window required                 │
+└──────┬────────────────────────────────────────────────┘
+       │ (approved)
+       ▼
+┌──────── Argo CD (manages prod K8s) ───────────────────┐
+│  AppProject: signatureKeys required                    │
+│  Kyverno: verify cosign signature on EVERY image      │
+│  Sync only on tag matching 'release/*'                │
+└──────┬────────────────────────────────────────────────┘
+       │
+       ▼
+┌──────── Prod K8s (on-prem OpenShift or regulated cloud) ─────┐
+│  PSA restricted · default-deny NP · Istio mTLS STRICT        │
+│  Encryption at rest (KMS HSM) · PII tokenization vault       │
+│  No human kubectl to prod (RBAC denies humans entirely)      │
+└──────────────────────────────────────────────────────────────┘
+
+Audit trail → Splunk / Sentinel (7-year retention, WORM)
+</code></pre></div>
+
+<h3 id="full-tech-stack_3">Full Tech Stack</h3>
+<table>
+<thead>
+<tr>
+<th>Function</th>
+<th>Choice</th>
+<th>Why</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>VCS</td>
+<td>GitHub Enterprise with signed commits</td>
+<td>Branch protection + CODEOWNERS</td>
+</tr>
+<tr>
+<td>CI</td>
+<td>Jenkins on hardened K8s with ephemeral agents</td>
+<td>On-prem, air-gapped, extensible</td>
+</tr>
+<tr>
+<td>SAST</td>
+<td>Checkmarx or SonarQube Enterprise</td>
+<td>SOX-grade static analysis</td>
+</tr>
+<tr>
+<td>SCA</td>
+<td>Snyk / Anchore</td>
+<td>CVE + license risk</td>
+</tr>
+<tr>
+<td>Secret scan</td>
+<td>Gitleaks + GitHub Advanced Security</td>
+<td>Blocks credential leaks</td>
+</tr>
+<tr>
+<td>Signing</td>
+<td><strong>cosign</strong> with keys in <strong>AWS CloudHSM / Azure Key Vault HSM</strong></td>
+<td>Cryptographic provenance</td>
+</tr>
+<tr>
+<td>SBOM</td>
+<td>CycloneDX + Grafeas</td>
+<td>Stored per artifact</td>
+</tr>
+<tr>
+<td>Artifact</td>
+<td><strong>JFrog Artifactory</strong> (air-gapped mirror of allowed OSS)</td>
+<td>No internet pull in prod</td>
+</tr>
+<tr>
+<td>Policy</td>
+<td>OPA Conftest (CI) + Kyverno / OPA Gatekeeper (cluster admission)</td>
+<td>Policy-as-code</td>
+</tr>
+<tr>
+<td>Change control</td>
+<td>ServiceNow + Jira integration via REST</td>
+<td>Auditor-friendly</td>
+</tr>
+<tr>
+<td>GitOps</td>
+<td>Argo CD with <code>signatureKeys</code>, cluster behind bastion</td>
+<td>No human access</td>
+</tr>
+<tr>
+<td>Runtime</td>
+<td>OpenShift / regulated cloud K8s</td>
+<td>Hardened defaults, FIPS</td>
+</tr>
+<tr>
+<td>SIEM</td>
+<td>Splunk Enterprise or Microsoft Sentinel</td>
+<td>WORM retention</td>
+</tr>
+<tr>
+<td>Secrets</td>
+<td>HashiCorp Vault + HSM-backed</td>
+<td>Transit encryption, dynamic DB creds</td>
+</tr>
+<tr>
+<td>Data</td>
+<td>Oracle/PostgreSQL with TDE + Vault tokenization for PII</td>
+<td>GDPR pseudonymization</td>
+</tr>
+</tbody>
+</table>
+<h3 id="key-design-decisions_3">Key Design Decisions</h3>
+<ol>
+<li><strong>Signed commits enforced</strong> (<code>signatureKeys</code>) end-to-end — Git → artifact → manifest → K8s admission.</li>
+<li><strong>Zero-trust pipeline</strong>: Jenkins agents are <strong>ephemeral K8s pods</strong> per build; no persistent credentials; secrets injected via Vault for the exact duration.</li>
+<li><strong>Air-gapped Artifactory</strong> proxies allowed registries (Docker Hub, PyPI, npm) with license + CVE policies; prod cluster can <strong>only</strong> pull from Artifactory.</li>
+<li><strong>Policy-as-code at every gate</strong>: PR (Conftest), CI (OPA), deploy admission (Kyverno) → impossible to bypass.</li>
+<li><strong>Change ticket required</strong>: pipeline step hits ServiceNow API to verify ticket state is "Approved" and in-window; otherwise fail fast.</li>
+<li><strong>No human in prod</strong>: RBAC denies all users; ops interact via pre-approved automation; break-glass access gated by PIM + hardware MFA + 2-person rule, auto-revoked in 1h.</li>
+<li><strong>7-year WORM audit</strong>: all pipeline, Argo CD, K8s, cloud events → Splunk with retention policy locked at backend level.</li>
+</ol>
+<h3 id="cicd-flow-with-gates">CI/CD Flow (with gates)</h3>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code>PR opened
+  ├── Signed-commit check → required
+  ├── CI mandatory checks:
+  │     SAST | SCA | secret scan | tests | OPA policy | license check
+  ├── CODEOWNERS review (2 people, including SRE if infra change)
+  └── PR merged  →  tag release/X.Y.Z
+                     │
+                     ▼
+Jenkins build-and-sign
+  ├── produces: image, SBOM, cosign signature, SLSA provenance
+  └── pushes to Artifactory (immutable tag)
+                     │
+                     ▼
+Change ticket created in ServiceNow → CAB approval (2 approvers) → window open
+                     │
+                     ▼
+Argo CD sync (manifests repo referencing new image by digest)
+  └── Kyverno admission: verify cosign signature → allow/deny
+                     │
+                     ▼
+Progressive deploy (Argo Rollouts), SLO analysis, canary %
+                     │
+                     ▼
+Automated post-deploy evidence pack:
+  commit SHA · signer identity · reviewers · ticket ID · SBOM · policy results
+  → attached to audit record in Splunk
+</code></pre></div>
+
+<h3 id="observability-audit">Observability + Audit</h3>
+<ul>
+<li>All events (CI, CD, cluster, cloud, Vault) → Splunk index with WORM retention.</li>
+<li>Each deploy emits an "evidence pack" that auditors can query by change ticket.</li>
+<li>Metrics: Prometheus → Mimir (behind SSO).</li>
+<li>Alerting: PagerDuty + change-freeze automation (no prod deploys during freeze without exec override).</li>
+</ul>
+<h3 id="security-compliance_1">Security / Compliance</h3>
+<ul>
+<li>PCI-DSS: segregated cardholder data environment (CDE) network; quarterly ASV scans; annual penetration test; vulnerability remediation SLA (7 days for critical).</li>
+<li>SOX: segregation of duties (developer ≠ approver ≠ operator); CI/CD config in Git + tracked changes; quarterly access review.</li>
+<li>GDPR: PII tokenized at ingress; data subject rights playbooks automated; cross-border transfer only via SCCs.</li>
+<li>Encryption: TLS 1.2+ everywhere, mTLS internal, FIPS 140-2 modules; keys in HSM; rotation ≤ 90 days.</li>
+<li>Access: SSO + MFA + PIM/Just-in-Time; no shared accounts.</li>
+</ul>
+<h3 id="cost-scaling-considerations">Cost &amp; Scaling Considerations</h3>
+<ul>
+<li>Compliance adds measurable cost: HSM, Splunk license (per GB/day), Enterprise GitHub/Jenkins, Artifactory HA. Budget it explicitly in platform cost allocation.</li>
+<li>Speed vs safety trade: PR → prod is <strong>hours, not minutes</strong> (CAB gate, maintenance window). Mitigate with <strong>pre-approved standard changes</strong> (low risk, high frequency changes approved as a class).</li>
+</ul>
+<h3 id="common-pitfalls_2">Common Pitfalls</h3>
+<table>
+<thead>
+<tr>
+<th>Pitfall</th>
+<th>Avoidance</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>"Shadow IT" PRs bypassing gates</td>
+<td>Enforce branch protection + required workflows at org level</td>
+</tr>
+<tr>
+<td>CI secrets leak in Jenkins logs</td>
+<td>Mask via Credentials plugin; <code>withCredentials</code> wrapper only</td>
+</tr>
+<tr>
+<td>Pulling images bypassing Artifactory</td>
+<td>Admission controller rejects non-Artifactory registries</td>
+</tr>
+<tr>
+<td>Policy fatigue → false positives block legitimate work</td>
+<td>Monthly OPA policy review; developer-facing error messages with "how to fix"</td>
+</tr>
+<tr>
+<td>Audit log tampering</td>
+<td>WORM at storage layer; dual control to delete</td>
+</tr>
+</tbody>
+</table>
+<h3 id="interview-talking-points_3">Interview Talking Points</h3>
+<ul>
+<li><strong>"How do you prove to an auditor that no unauthorized change reached prod?"</strong> → Evidence pack per deploy (signed commit → signed artifact → admission signature verify) + SIEM query by date/change-ticket.</li>
+<li><strong>"How do you speed up compliant delivery?"</strong> → Pre-approved standard changes, automated low-risk gates, and investment in policy-as-code so compliance is checked in CI (minutes) not in CAB (days).</li>
+<li><strong>"What's the biggest tradeoff?"</strong> → Developer velocity vs auditor-grade control. Earn velocity back by investing heavily in automation and clear guardrails, not by weakening controls.</li>
+</ul>
+<hr>
+<h2 id="capstone-5-disaster-recovery-multi-region-setup">Capstone 5 — Disaster Recovery Multi-Region Setup</h2>
+<h3 id="business-context_4">Business Context</h3>
+<p>E-commerce. Global revenue $1B/yr. SLA: <strong>RTO 15 min, RPO 60 sec</strong>. Must survive full region outage (not just AZ) with user-visible impact ≤ failover time. Budget: standby region must be &lt; 40% of primary cost until failover.</p>
+<h3 id="architecture-active-warm-standby-across-2-regions">Architecture (active / warm-standby across 2 regions)</h3>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code>                      Users (global)
+                            │
+                ┌───────────▼───────────┐
+                │ Route53 Health Checks │  (latency + failover routing)
+                └───────┬──────────┬────┘
+                        │          │
+                        │          │  (switch on primary unhealthy)
+                        ▼          ▼
+           ┌──── us-east-1 (PRIMARY) ────┐   ┌──── us-west-2 (DR) ────┐
+           │ CloudFront + WAF             │   │ CloudFront + WAF       │
+           │ ALB → EKS (full scale)       │   │ ALB → EKS (min scale)  │
+           │ Aurora Global DB (writer)    │◀──│ Aurora Global DB (reader → promote) │
+           │ ElastiCache Redis (primary)  │   │ ElastiCache (replica, async) │
+           │ S3 (CRR replication)         │──▶│ S3 (replicated bucket) │
+           │ Kafka MSK (MM2 → DR)         │──▶│ Kafka MSK              │
+           │ Secrets Manager (replica)    │──▶│ Secrets Manager (replica) │
+           └──────────────────────────────┘   └────────────────────────┘
+
+  Observability: Grafana Cloud (global, outside both regions)
+  GitOps: Argo CD hub in BOTH regions, same manifests repo
+  Chaos: AWS FIS monthly region-failover game day
+  State store (Terraform): S3 primary + CRR to DR, DynamoDB global tables for locks
+</code></pre></div>
+
+<h3 id="full-tech-stack_4">Full Tech Stack</h3>
+<table>
+<thead>
+<tr>
+<th>Component</th>
+<th>Primary</th>
+<th>DR</th>
+<th>Replication</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Compute</td>
+<td>EKS (3 AZs)</td>
+<td>EKS (3 AZs, min node count)</td>
+<td>Argo CD syncs same manifests</td>
+</tr>
+<tr>
+<td>RDBMS</td>
+<td>Aurora PostgreSQL writer</td>
+<td>Aurora Global reader</td>
+<td>sub-second cross-region</td>
+</tr>
+<tr>
+<td>Cache</td>
+<td>ElastiCache Redis cluster</td>
+<td>ElastiCache Global Datastore</td>
+<td>async</td>
+</tr>
+<tr>
+<td>Object</td>
+<td>S3 bucket</td>
+<td>S3 bucket</td>
+<td>CRR with RTC (&lt;15 min replication)</td>
+</tr>
+<tr>
+<td>Queue/Stream</td>
+<td>MSK (Kafka)</td>
+<td>MSK</td>
+<td>Mirror Maker 2.0</td>
+</tr>
+<tr>
+<td>DNS</td>
+<td>Route53</td>
+<td>Route53</td>
+<td>Health-check failover records</td>
+</tr>
+<tr>
+<td>CDN</td>
+<td>CloudFront</td>
+<td>CloudFront</td>
+<td>Global by default</td>
+</tr>
+<tr>
+<td>Secrets</td>
+<td>Secrets Manager</td>
+<td>Replica secrets</td>
+<td>native replication</td>
+</tr>
+<tr>
+<td>State IaC</td>
+<td>S3 + DynamoDB</td>
+<td>CRR + Global Table</td>
+<td>native</td>
+</tr>
+<tr>
+<td>Observability</td>
+<td>—</td>
+<td>Grafana Cloud / Datadog</td>
+<td>out of both regions</td>
+</tr>
+</tbody>
+</table>
+<h3 id="key-design-decisions_4">Key Design Decisions</h3>
+<ol>
+<li><strong>Active-passive (warm standby)</strong> — DR region has: minimal baseline compute (10% of prod) + full data replication. On failover, scale up compute (autoscalers do it in minutes). Chosen over active-active to avoid distributed-write complexity for a monolithic Aurora primary. Could go active-active later with Aurora Global write-forwarding, but not day-one.</li>
+<li><strong>Data path owns RPO</strong>:
+   - Aurora Global DB: typical lag &lt;1 s → RPO within SLA.
+   - S3 CRR with <strong>Replication Time Control</strong> (99.99% objects within 15 min).
+   - MSK MM2 for events; consumers idempotent to tolerate replay.</li>
+<li><strong>Compute path owns RTC</strong>:
+   - Route53 health check on primary ALB; failover record flips in &lt;1 min.
+   - DR EKS has all manifests already synced (Argo CD); scaling pre-warmed via Karpenter on failover event.
+   - Session state in Redis replicated → users don't lose carts on failover.</li>
+<li><strong>Blast radius minimization</strong>: no cross-region same AWS account for IAM blast radius; 2 accounts (prod-east, prod-west) + security account.</li>
+<li><strong>Test the failover monthly</strong> with AWS Fault Injection Simulator — the most important practice. "Unused DR = broken DR."</li>
+<li><strong>Terraform state is itself DR'd</strong>: S3 CRR + DynamoDB global tables; if us-east-1 is lost, you can <code>terraform apply</code> from us-west-2.</li>
+</ol>
+<h3 id="failover-runbook-drilled-monthly">Failover Runbook (drilled monthly)</h3>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code>Alert: NoHealthyTargets in us-east-1 ALB for 2 min
+  ↓
+AWS RUM shows user-visible errors
+  ↓
+Incident command: declare incident; open comms
+  ↓
+Step 1: Promote Aurora Global secondary in us-west-2 (~1 min)
+Step 2: Update application config: DB endpoint → new writer
+Step 3: Scale DR EKS workloads to 100% via Argo CD (Karpenter adds nodes ~2 min)
+Step 4: Route53 health check flips → traffic to us-west-2
+Step 5: Verify SLO dashboards green
+Step 6: Communicate status to users; postmortem later
+Total: ~10 minutes, well inside 15-min RTO
+</code></pre></div>
+
+<h3 id="observability_3">Observability</h3>
+<ul>
+<li><strong>Out-of-region</strong> observability (Grafana Cloud or Datadog SaaS) so you can see both regions — and see when one dies.</li>
+<li>Synthetic probes from <strong>3+ external vantage points</strong> → detects user-visible outage faster than internal metrics.</li>
+<li>SLO dashboards per region + global; error budget attributed by region.</li>
+<li>Alertmanager runs in both regions with <code>DeadMansSwitch</code> to external monitor.</li>
+</ul>
+<h3 id="security-compliance_2">Security / Compliance</h3>
+<ul>
+<li>IAM roles mirror across regions; no cross-region trust.</li>
+<li>KMS multi-region keys for S3, Aurora, Secrets Manager → encrypted data decryptable in DR without re-encryption.</li>
+<li>Audit logs streamed to a <strong>third region or account</strong> so a regional outage can't take down auditability.</li>
+<li>WAF rules synchronized via Terraform modules.</li>
+</ul>
+<h3 id="cost-scaling_3">Cost &amp; Scaling</h3>
+<ul>
+<li>Standby compute at ~10% → ~15% of primary cost (Karpenter scales out on demand).</li>
+<li>Aurora Global DB adds second-region cost; mitigate by using readers in DR for read-only analytics (earns some value in steady state).</li>
+<li>S3 CRR costs = source + destination storage + inter-region egress. Enable Intelligent-Tiering.</li>
+<li>MSK MM2 inter-region data transfer — biggest DR-specific cost line; monitor and alert.</li>
+</ul>
+<h3 id="common-pitfalls_3">Common Pitfalls</h3>
+<table>
+<thead>
+<tr>
+<th>Pitfall</th>
+<th>Avoidance</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>DR not tested → doesn't work when needed</td>
+<td><strong>Monthly</strong> FIS game day; failover rotated across teams</td>
+</tr>
+<tr>
+<td>Secrets exist in primary but not DR</td>
+<td>Secrets Manager replica secrets; CI applies to both</td>
+</tr>
+<tr>
+<td>App assumes it's in us-east-1 (hardcoded)</td>
+<td>Env-driven config; CI test runs app against both region endpoints</td>
+</tr>
+<tr>
+<td>IAM roles missing in DR account</td>
+<td>Terraform modules identical across accounts; drift alerts</td>
+</tr>
+<tr>
+<td>DNS TTL too high → failover slow</td>
+<td>TTL ≤ 60s on failover records; test with <code>dig</code> during drill</td>
+</tr>
+<tr>
+<td>Session loss on failover</td>
+<td>Redis Global Datastore; or stateless session tokens (JWT)</td>
+</tr>
+</tbody>
+</table>
+<h3 id="interview-talking-points_4">Interview Talking Points</h3>
+<ul>
+<li><strong>"RTO 15 min / RPO 60 s — how do you hit it?"</strong> → Aurora Global DB + S3 CRR-RTC + pre-synced Argo CD manifests + Route53 health-check failover + monthly drills.</li>
+<li><strong>"Why not active-active?"</strong> → Complexity of multi-master writes, conflict resolution, and validation effort outweighs benefit at our scale; warm-standby hits the SLA and is simpler.</li>
+<li><strong>"What's the hardest DR problem people miss?"</strong> → Testing. "Unused DR is broken DR" — 90% of multi-region designs fail on first real failover because nobody drilled.</li>
+</ul>
+<hr>
+<h2 id="cross-cutting-reusable-patterns-apply-to-all-five">Cross-Cutting Reusable Patterns (apply to all five)</h2>
+<ol>
+<li><strong>GitOps everywhere</strong> — one source of truth; recovery = <code>kubectl apply</code> of the root app.</li>
+<li><strong>Signed artifacts + admission policy</strong> — defense in depth against supply-chain compromise.</li>
+<li><strong>SLO-driven alerts + runbooks</strong> — fewer, actionable pages with runbook links in annotations.</li>
+<li><strong>OIDC/Workload Identity &gt; static keys</strong> — short-lived credentials by default.</li>
+<li><strong>IaC + Policy-as-Code</strong> — every change reviewable; security/cost guardrails enforced in CI.</li>
+<li><strong>Blameless post-mortems</strong> — the biggest reliability lever.</li>
+<li><strong>Chaos / DR drills</strong> — "if you haven't tested it, it doesn't work."</li>
+</ol>
+<hr>
+<p><strong>End of Module 9.</strong> Reply <strong>"Next"</strong> to continue with Module 10 — The DevOps Professional Playbook (day-to-day activities, sprint ceremonies, team structure, incident management, behavioral scenarios).</p></body></html>

@@ -1,0 +1,792 @@
+<!doctype html><html><head><meta charset='utf-8'><title>Module 03 Git CICD</title>
+<style>
+  :root { --fg:#1f2328; --muted:#656d76; --accent:#0969da; --code-bg:#f6f8fa;
+          --border:#d0d7de; --heading:#0b1220; --kbd:#1f2937; }
+  * { box-sizing: border-box; }
+  html, body { margin:0; padding:0; }
+  body {
+    font-family: -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    color: var(--fg); line-height: 1.55; font-size: 11.5pt;
+    padding: 28px 44px 60px 44px;
+  }
+  h1, h2, h3, h4 { color: var(--heading); line-height: 1.25; margin-top: 1.6em; }
+  h1 { font-size: 26pt; border-bottom: 2px solid var(--border); padding-bottom: 8px; margin-top: 0; }
+  h2 { font-size: 18pt; border-bottom: 1px solid var(--border); padding-bottom: 6px; }
+  h3 { font-size: 14pt; }
+  h4 { font-size: 12pt; color: var(--accent); }
+  p  { margin: .6em 0; }
+  a  { color: var(--accent); text-decoration: none; }
+  strong { color: #111; }
+  blockquote {
+    margin: 1em 0; padding: .4em 1em; color: var(--muted);
+    border-left: 4px solid var(--border); background: #f8fafc;
+  }
+  ul, ol { padding-left: 1.4em; }
+  li { margin: .18em 0; }
+  code {
+    font-family: "Cascadia Code", Consolas, "SF Mono", Menlo, monospace;
+    background: var(--code-bg); padding: .12em .35em; border-radius: 4px;
+    font-size: 92%;
+  }
+  pre {
+    background: var(--code-bg); padding: 12px 14px; border-radius: 6px;
+    border: 1px solid var(--border); overflow-x: auto; font-size: 9.5pt; line-height: 1.45;
+    page-break-inside: avoid;
+  }
+  pre code { background: transparent; padding: 0; font-size: inherit; }
+  table {
+    border-collapse: collapse; margin: 1em 0; width: 100%; font-size: 10.5pt;
+    page-break-inside: avoid;
+  }
+  th, td { border: 1px solid var(--border); padding: 6px 10px; text-align: left; vertical-align: top; }
+  th { background: #f6f8fa; }
+  tr:nth-child(2n) td { background: #fbfcfd; }
+  hr { border: none; border-top: 1px solid var(--border); margin: 2em 0; }
+
+  /* Question headings look (bold inline) */
+  p strong:first-child { color: #0b1220; }
+
+  /* Print tweaks */
+  @page { size: A4; margin: 14mm 14mm 16mm 14mm; }
+  h1, h2, h3 { page-break-after: avoid; }
+  pre, table, blockquote { page-break-inside: avoid; }
+
+  /* Title header */
+  .doc-header {
+    border: 1px solid var(--border); border-radius: 8px;
+    padding: 14px 18px; background: linear-gradient(180deg,#f8fafc,#ffffff);
+    margin-bottom: 20px;
+  }
+  .doc-header .meta { color: var(--muted); font-size: 10pt; margin-top: 4px; }
+</style>
+</head><body><div class="doc-header"><div style="font-weight:700;font-size:14pt;">DevOps Interview Study Book &amp; Fast-Track Runbook</div><div class="meta">File: Module-03-Git-CICD.md</div></div><h1 id="module-3-version-control-cicd-git-github-actions-jenkins">Module 3 — Version Control &amp; CI/CD (Git, GitHub Actions, Jenkins)</h1>
+<blockquote>
+<p>Part of the <strong>DevOps Interview Study Book &amp; Fast-Track Runbook</strong>
+Structure: Fast-Track Runbook → Real-World Code Snippets → Tiered Scenario-Based Q&amp;A.</p>
+</blockquote>
+<hr>
+<h2 id="table-of-contents">Table of Contents</h2>
+<ol>
+<li><a href="#1-fast-track-runbook-cheat-sheet">Fast-Track Runbook</a>
+   - Git internals (objects, refs, index)
+   - Branching strategies
+   - Must-know commands + rescue commands
+   - GitHub Actions architecture
+   - Jenkins architecture (controller/agents, Declarative pipelines, Shared Libraries)</li>
+<li><a href="#2-real-world-code-snippets">Real-World Code Snippets</a>
+   - <code>.gitignore</code> / <code>.gitattributes</code>
+   - Pre-commit hooks
+   - Production GitHub Actions workflow (matrix + cache + OIDC-to-AWS)
+   - Reusable workflow + composite action
+   - Production <code>Jenkinsfile</code> (Declarative + shared lib)
+   - Jenkins Shared Library (Groovy)</li>
+<li><a href="#3-tiered-scenario-based-interview-qa">Tiered Scenario-Based Q&amp;A</a> (20 / 20 / 20)</li>
+</ol>
+<hr>
+<h2 id="1-fast-track-runbook-cheat-sheet">1. Fast-Track Runbook (Cheat Sheet)</h2>
+<h3 id="11-git-internals-the-mental-model">1.1 Git Internals — the mental model</h3>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code>Working Tree  →  Index (staging)  →  Local Repo (.git)  →  Remote
+     ^                 ^                    ^
+     |  git add        |  git commit        |  git push
+     +-- git checkout  +-- git reset        +-- git fetch / pull
+</code></pre></div>
+
+<ul>
+<li>Git stores <strong>content-addressable objects</strong> in <code>.git/objects/</code>:</li>
+<li><strong>blob</strong> — file contents</li>
+<li><strong>tree</strong> — directory listing (names → blob/tree hashes)</li>
+<li><strong>commit</strong> — snapshot (tree + parent(s) + author + message)</li>
+<li><strong>tag</strong> — annotated pointer to a commit</li>
+<li>A <strong>branch</strong> is just a file in <code>.git/refs/heads/&lt;name&gt;</code> containing a commit SHA. Cheap.</li>
+<li><code>HEAD</code> → current branch (or detached SHA).</li>
+<li><code>.git/index</code> = the staging area (binary, holds next commit's tree).</li>
+</ul>
+<h3 id="12-branching-strategies-pick-one-stick-with-it">1.2 Branching Strategies (pick one, stick with it)</h3>
+<table>
+<thead>
+<tr>
+<th>Strategy</th>
+<th>When to use</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Trunk-based</strong></td>
+<td>High-velocity teams, CI-mature</td>
+<td>Short-lived branches (&lt;1 day), feature flags for incomplete work. Preferred.</td>
+</tr>
+<tr>
+<td><strong>GitHub Flow</strong></td>
+<td>SaaS, continuous deploy</td>
+<td>One long <code>main</code>, short feature branches, PR + deploy on merge.</td>
+</tr>
+<tr>
+<td><strong>GitFlow</strong></td>
+<td>Versioned releases, long support windows</td>
+<td><code>develop</code>, <code>main</code>, <code>release/*</code>, <code>hotfix/*</code>. Heavy; avoid for web apps.</td>
+</tr>
+<tr>
+<td><strong>Release Flow</strong></td>
+<td>Microsoft-style</td>
+<td>Trunk-based + release branches cut per sprint; cherry-pick fixes back.</td>
+</tr>
+</tbody>
+</table>
+<h3 id="13-must-know-commands">1.3 Must-Know Commands</h3>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code><span style="color: #60A0B0; font-style: italic"># Inspection</span>
+git<span style="color: #BBB"> </span>status<span style="color: #BBB"> </span>-sb<span style="color: #BBB">                      </span><span style="color: #60A0B0; font-style: italic"># short branch + status</span>
+git<span style="color: #BBB"> </span>log<span style="color: #BBB"> </span>--oneline<span style="color: #BBB"> </span>--graph<span style="color: #BBB"> </span>--decorate<span style="color: #BBB"> </span>--all
+git<span style="color: #BBB"> </span>log<span style="color: #BBB"> </span>-p<span style="color: #BBB"> </span>--<span style="color: #BBB"> </span>path/to/file<span style="color: #BBB">          </span><span style="color: #60A0B0; font-style: italic"># history with diffs for a path</span>
+git<span style="color: #BBB"> </span>log<span style="color: #BBB"> </span>-S<span style="color: #4070A0">'functionName'</span><span style="color: #BBB"> </span>--<span style="color: #BBB"> </span>src/<span style="color: #BBB">    </span><span style="color: #60A0B0; font-style: italic"># pickaxe: commits where 'functionName' appeared/disappeared</span>
+git<span style="color: #BBB"> </span>blame<span style="color: #BBB"> </span>-L<span style="color: #BBB"> </span><span style="color: #40A070">20</span>,40<span style="color: #BBB"> </span>file.py<span style="color: #BBB">          </span><span style="color: #60A0B0; font-style: italic"># who touched lines 20–40</span>
+git<span style="color: #BBB"> </span>show<span style="color: #BBB"> </span>&lt;sha&gt;<span style="color: #BBB">                      </span><span style="color: #60A0B0; font-style: italic"># commit + diff</span>
+git<span style="color: #BBB"> </span>diff<span style="color: #BBB"> </span>--staged<span style="color: #BBB">                   </span><span style="color: #60A0B0; font-style: italic"># what's about to be committed</span>
+git<span style="color: #BBB"> </span>shortlog<span style="color: #BBB"> </span>-sn<span style="color: #BBB">                    </span><span style="color: #60A0B0; font-style: italic"># commits per author</span>
+git<span style="color: #BBB"> </span>reflog<span style="color: #BBB">                          </span><span style="color: #60A0B0; font-style: italic"># local HEAD history — your undo of last resort</span>
+
+<span style="color: #60A0B0; font-style: italic"># Branching</span>
+git<span style="color: #BBB"> </span>switch<span style="color: #BBB"> </span>-c<span style="color: #BBB"> </span>feature/x<span style="color: #BBB">             </span><span style="color: #60A0B0; font-style: italic"># create &amp; switch (modern; prefer over checkout -b)</span>
+git<span style="color: #BBB"> </span>switch<span style="color: #BBB"> </span>main
+git<span style="color: #BBB"> </span>branch<span style="color: #BBB"> </span>-vv<span style="color: #BBB">                      </span><span style="color: #60A0B0; font-style: italic"># branches + their tracking refs</span>
+git<span style="color: #BBB"> </span>branch<span style="color: #BBB"> </span>-d<span style="color: #BBB"> </span>old<span style="color: #BBB">                   </span><span style="color: #60A0B0; font-style: italic"># safe delete</span>
+git<span style="color: #BBB"> </span>branch<span style="color: #BBB"> </span>-D<span style="color: #BBB"> </span>old<span style="color: #BBB">                   </span><span style="color: #60A0B0; font-style: italic"># force delete (lost work possible)</span>
+
+<span style="color: #60A0B0; font-style: italic"># Staging / undo</span>
+git<span style="color: #BBB"> </span>add<span style="color: #BBB"> </span>-p<span style="color: #BBB">                          </span><span style="color: #60A0B0; font-style: italic"># interactive hunk staging</span>
+git<span style="color: #BBB"> </span>restore<span style="color: #BBB"> </span>--staged<span style="color: #BBB"> </span>file<span style="color: #BBB">           </span><span style="color: #60A0B0; font-style: italic"># unstage</span>
+git<span style="color: #BBB"> </span>restore<span style="color: #BBB"> </span>file<span style="color: #BBB">                    </span><span style="color: #60A0B0; font-style: italic"># discard WT changes (DANGEROUS)</span>
+git<span style="color: #BBB"> </span>commit<span style="color: #BBB"> </span>--amend<span style="color: #BBB"> </span>--no-edit<span style="color: #BBB">        </span><span style="color: #60A0B0; font-style: italic"># append staged changes to last commit</span>
+git<span style="color: #BBB"> </span>reset<span style="color: #BBB"> </span>--soft<span style="color: #BBB"> </span>HEAD~1<span style="color: #BBB">             </span><span style="color: #60A0B0; font-style: italic"># undo commit, keep changes staged</span>
+git<span style="color: #BBB"> </span>reset<span style="color: #BBB"> </span>--mixed<span style="color: #BBB"> </span>HEAD~1<span style="color: #BBB">            </span><span style="color: #60A0B0; font-style: italic"># undo commit, keep changes unstaged (default)</span>
+git<span style="color: #BBB"> </span>reset<span style="color: #BBB"> </span>--hard<span style="color: #BBB"> </span>HEAD~1<span style="color: #BBB">             </span><span style="color: #60A0B0; font-style: italic"># DISCARD commit + changes (DANGEROUS)</span>
+
+<span style="color: #60A0B0; font-style: italic"># Sync with remote</span>
+git<span style="color: #BBB"> </span>fetch<span style="color: #BBB"> </span>--prune<span style="color: #BBB">                   </span><span style="color: #60A0B0; font-style: italic"># update refs, delete gone ones</span>
+git<span style="color: #BBB"> </span>pull<span style="color: #BBB"> </span>--rebase<span style="color: #BBB">                   </span><span style="color: #60A0B0; font-style: italic"># rebase local on remote instead of merge commit</span>
+git<span style="color: #BBB"> </span>push<span style="color: #BBB"> </span>--force-with-lease<span style="color: #BBB">         </span><span style="color: #60A0B0; font-style: italic"># safe force: fails if someone pushed after you</span>
+
+<span style="color: #60A0B0; font-style: italic"># Rebase / merge</span>
+git<span style="color: #BBB"> </span>rebase<span style="color: #BBB"> </span>-i<span style="color: #BBB"> </span>HEAD~5<span style="color: #BBB">                </span><span style="color: #60A0B0; font-style: italic"># squash/edit/reorder last 5 commits</span>
+git<span style="color: #BBB"> </span>merge<span style="color: #BBB"> </span>--no-ff<span style="color: #BBB"> </span>feature/x<span style="color: #BBB">         </span><span style="color: #60A0B0; font-style: italic"># keep merge commit (traceable PR merges)</span>
+git<span style="color: #BBB"> </span>cherry-pick<span style="color: #BBB"> </span>&lt;sha&gt;<span style="color: #BBB">               </span><span style="color: #60A0B0; font-style: italic"># apply a single commit elsewhere</span>
+
+<span style="color: #60A0B0; font-style: italic"># Rescue</span>
+git<span style="color: #BBB"> </span>reflog<span style="color: #BBB">                          </span><span style="color: #60A0B0; font-style: italic"># find lost commit SHA</span>
+git<span style="color: #BBB"> </span>reset<span style="color: #BBB"> </span>--hard<span style="color: #BBB"> </span>&lt;sha&gt;<span style="color: #BBB">              </span><span style="color: #60A0B0; font-style: italic"># restore to it</span>
+git<span style="color: #BBB"> </span>fsck<span style="color: #BBB"> </span>--lost-found<span style="color: #BBB">               </span><span style="color: #60A0B0; font-style: italic"># recover dangling objects</span>
+git<span style="color: #BBB"> </span>stash<span style="color: #BBB"> </span>push<span style="color: #BBB"> </span>-u<span style="color: #BBB"> </span>-m<span style="color: #BBB"> </span><span style="color: #4070A0">"wip"</span><span style="color: #BBB">          </span><span style="color: #60A0B0; font-style: italic"># stash incl. untracked</span>
+git<span style="color: #BBB"> </span>stash<span style="color: #BBB"> </span>list<span style="color: #BBB"> </span>/<span style="color: #BBB"> </span>pop<span style="color: #BBB"> </span>/<span style="color: #BBB"> </span>drop
+git<span style="color: #BBB"> </span>bisect<span style="color: #BBB"> </span>start<span style="color: #BBB"> </span>/<span style="color: #BBB"> </span>bad<span style="color: #BBB"> </span>/<span style="color: #BBB"> </span>good<span style="color: #BBB">       </span><span style="color: #60A0B0; font-style: italic"># binary search for the commit that broke things</span>
+</code></pre></div>
+
+<h3 id="14-fetch-vs-pull-vs-pull-rebase">1.4 <code>fetch</code> vs <code>pull</code> vs <code>pull --rebase</code></h3>
+<ul>
+<li><code>fetch</code> → downloads remote refs, <strong>no</strong> working tree change.</li>
+<li><code>pull</code> → <code>fetch</code> + <code>merge</code> (creates merge commits — noisy history).</li>
+<li><code>pull --rebase</code> → <code>fetch</code> + replay your commits on top of remote. Clean linear history. Set as default:
+  <code>bash
+  git config --global pull.rebase true
+  git config --global rebase.autoStash true</code></li>
+</ul>
+<h3 id="15-cicd-pipeline-the-stages-everyone-has">1.5 CI/CD Pipeline — the stages everyone has</h3>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code>Source → Build → Unit Test → Package → Static Analysis → Security Scan
+       → Deploy Dev → Integration Test → Deploy Stage → Smoke Test
+       → Approval → Deploy Prod (canary → full) → Post-deploy Verify
+</code></pre></div>
+
+<p>Key properties:
+- <strong>Idempotent</strong>: same commit in = same artifact out (hashable).
+- <strong>Immutable artifacts</strong>: build once, promote across envs. Never rebuild for prod.
+- <strong>Fast feedback</strong>: PR checks &lt; 10 min; fail loudly on first broken stage.
+- <strong>Secret-less runners</strong>: use OIDC-federated tokens, not static creds.</p>
+<h3 id="16-github-actions-architecture-in-one-picture">1.6 GitHub Actions — architecture in one picture</h3>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code>Event (push/PR/schedule/manual) → Workflow (.github/workflows/*.yml)
+   └── Job(s) → run on Runner (ubuntu-latest / self-hosted / matrix)
+        └── Step(s) → shell commands or `uses: owner/action@sha`
+</code></pre></div>
+
+<ul>
+<li><strong>Jobs</strong> run in parallel by default; use <code>needs:</code> for dependencies.</li>
+<li><strong>Matrix</strong> fan-out (OS × version) with <code>strategy.matrix</code>.</li>
+<li><strong>Environments</strong> gate deploys with required reviewers + secrets.</li>
+<li><strong>Secrets</strong> scoped per repo / env / org; never echo them (<code>::add-mask::</code> for runtime).</li>
+<li><strong>OIDC</strong> → short-lived cloud creds, no stored keys (recommended).</li>
+<li><strong>Reusable workflows</strong> (<code>workflow_call</code>) share pipelines across repos.</li>
+<li><strong>Composite actions</strong> package a sequence of steps as a single <code>uses:</code>.</li>
+</ul>
+<h3 id="17-jenkins-architecture-in-one-picture">1.7 Jenkins — architecture in one picture</h3>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code>Controller (web UI, scheduler, config)
+   └── Agents (static / Docker / Kubernetes-pods) run the actual work
+         └── Pipeline (Jenkinsfile, Declarative preferred)
+               └── Shared Library (vars/*.groovy, src/*, resources/*)
+</code></pre></div>
+
+<ul>
+<li><strong>Controller</strong> should never run workloads (security + stability).</li>
+<li><strong>Declarative</strong> pipelines (recommended) use <code>pipeline { agent { ... } stages { ... } }</code> blocks.</li>
+<li><strong>Scripted</strong> pipelines are raw Groovy — more power, more footguns.</li>
+<li><strong>Shared Library</strong> gives reusable steps (<code>vars/deploy.groovy</code> → called as <code>deploy app:'api'</code>).</li>
+<li><strong>Credentials</strong> via Jenkins Credentials store, retrieved with <code>withCredentials</code>.</li>
+<li>Pipeline tolerates agent loss via <code>checkpoint</code> (CloudBees) / <code>resume</code> semantics.</li>
+</ul>
+<hr>
+<h2 id="2-real-world-code-snippets">2. Real-World Code Snippets</h2>
+<h3 id="21-gitignore-gitattributes-every-repo-should-have-both">2.1 <code>.gitignore</code> + <code>.gitattributes</code> (every repo should have both)</h3>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code># .gitignore — only what MUST be ignored; keep tight
+# build artifacts
+dist/
+build/
+*.pyc
+__pycache__/
+# deps
+node_modules/
+.venv/
+# editor / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+# secrets / local
+.env
+.env.*
+!.env.example
+# tf / k8s state (never commit these)
+*.tfstate
+*.tfstate.backup
+.terraform/
+kubeconfig*
+</code></pre></div>
+
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code># .gitattributes — guarantee line endings + binary diffs
+* text=auto eol=lf
+*.sh  text eol=lf
+*.ps1 text eol=crlf
+*.png binary
+*.jpg binary
+# force consistent diffs for generated files
+package-lock.json merge=ours
+</code></pre></div>
+
+<h3 id="22-pre-commit-hooks-block-bad-commits-before-ci">2.2 Pre-commit hooks (block bad commits before CI)</h3>
+<p><code>.pre-commit-config.yaml</code>:</p>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code><span style="color: #062873; font-weight: bold">repos</span>:
+<span style="color: #BBB">  </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">repo</span>:<span style="color: #BBB"> </span>https://github.com/pre-commit/pre-commit-hooks
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">rev</span>:<span style="color: #BBB"> </span>v4.6.0
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">hooks</span>:
+<span style="color: #BBB">      </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">id</span>:<span style="color: #BBB"> </span>trailing-whitespace
+<span style="color: #BBB">      </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">id</span>:<span style="color: #BBB"> </span>end-of-file-fixer
+<span style="color: #BBB">      </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">id</span>:<span style="color: #BBB"> </span>check-merge-conflict
+<span style="color: #BBB">      </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">id</span>:<span style="color: #BBB"> </span>detect-private-key<span style="color: #BBB">          </span><span style="color: #60A0B0; font-style: italic"># blocks AWS keys / RSA keys in commits</span>
+<span style="color: #BBB">      </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">id</span>:<span style="color: #BBB"> </span>check-added-large-files
+<span style="color: #BBB">        </span><span style="color: #062873; font-weight: bold">args</span>:<span style="color: #BBB"> </span>[<span style="color: #BB60D5">--maxkb=512</span>]
+<span style="color: #BBB">  </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">repo</span>:<span style="color: #BBB"> </span>https://github.com/koalaman/shellcheck-precommit
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">rev</span>:<span style="color: #BBB"> </span>v0.10.0
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">hooks</span>:<span style="color: #BBB"> </span>[{<span style="color: #062873; font-weight: bold"> id</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">shellcheck</span><span style="color: #BBB"> </span>}]
+<span style="color: #BBB">  </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">repo</span>:<span style="color: #BBB"> </span>https://github.com/antonbabenko/pre-commit-terraform
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">rev</span>:<span style="color: #BBB"> </span>v1.89.0
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">hooks</span>:
+<span style="color: #BBB">      </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">id</span>:<span style="color: #BBB"> </span>terraform_fmt
+<span style="color: #BBB">      </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">id</span>:<span style="color: #BBB"> </span>terraform_validate
+<span style="color: #BBB">      </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">id</span>:<span style="color: #BBB"> </span>terraform_tflint
+<span style="color: #BBB">  </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">repo</span>:<span style="color: #BBB"> </span>https://github.com/gitleaks/gitleaks
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">rev</span>:<span style="color: #BBB"> </span>v8.18.4
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">hooks</span>:<span style="color: #BBB"> </span>[{<span style="color: #062873; font-weight: bold"> id</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">gitleaks</span><span style="color: #BBB"> </span>}]<span style="color: #BBB">           </span><span style="color: #60A0B0; font-style: italic"># last line of defense against committed secrets</span>
+</code></pre></div>
+
+<p>Install once per clone: <code>pre-commit install</code>.</p>
+<h3 id="23-production-github-actions-workflow-build-test-scan-push-deploy-via-oidc">2.3 Production GitHub Actions workflow — build, test, scan, push, deploy via OIDC</h3>
+<p><code>.github/workflows/ci.yml</code>:</p>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code><span style="color: #062873; font-weight: bold">name</span>:<span style="color: #BBB"> </span>ci
+
+<span style="color: #062873; font-weight: bold">on</span>:
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">push</span>:
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">branches</span>:<span style="color: #BBB"> </span>[<span style="color: #BB60D5">main</span>]
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">pull_request</span>:
+
+<span style="color: #60A0B0; font-style: italic"># minimum required permissions — explicit, not default-all</span>
+<span style="color: #062873; font-weight: bold">permissions</span>:
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">contents</span>:<span style="color: #BBB"> </span>read
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">id-token</span>:<span style="color: #BBB"> </span>write<span style="color: #BBB">          </span><span style="color: #60A0B0; font-style: italic"># REQUIRED for OIDC federation to AWS</span>
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">packages</span>:<span style="color: #BBB"> </span>write<span style="color: #BBB">          </span><span style="color: #60A0B0; font-style: italic"># push to GHCR</span>
+
+<span style="color: #062873; font-weight: bold">concurrency</span>:
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">group</span>:<span style="color: #BBB"> </span>${{ github.workflow }}-${{ github.ref }}
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">cancel-in-progress</span>:<span style="color: #BBB"> </span>true<span style="color: #BBB">  </span><span style="color: #60A0B0; font-style: italic"># cancel stale PR runs to save minutes</span>
+
+<span style="color: #062873; font-weight: bold">jobs</span>:
+<span style="color: #BBB">  </span><span style="color: #60A0B0; font-style: italic"># -------- 1. test matrix (fan-out) --------</span>
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">test</span>:
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">strategy</span>:
+<span style="color: #BBB">      </span><span style="color: #062873; font-weight: bold">fail-fast</span>:<span style="color: #BBB"> </span>false
+<span style="color: #BBB">      </span><span style="color: #062873; font-weight: bold">matrix</span>:
+<span style="color: #BBB">        </span><span style="color: #062873; font-weight: bold">node</span>:<span style="color: #BBB"> </span>[<span style="color: #BB60D5">18</span>,<span style="color: #BBB"> </span><span style="color: #BB60D5">20</span>]
+<span style="color: #BBB">        </span><span style="color: #062873; font-weight: bold">os</span>:<span style="color: #BBB">   </span>[<span style="color: #BB60D5">ubuntu-latest</span>]
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">runs-on</span>:<span style="color: #BBB"> </span>${{ matrix.os }}
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">steps</span>:
+<span style="color: #BBB">      </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">uses</span>:<span style="color: #BBB"> </span>actions/checkout@v4
+<span style="color: #BBB">        </span><span style="color: #062873; font-weight: bold">with</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> fetch-depth</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">0</span><span style="color: #BBB"> </span>}<span style="color: #BBB">         </span><span style="color: #60A0B0; font-style: italic"># full history for change detection / SBOM</span>
+
+<span style="color: #BBB">      </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">uses</span>:<span style="color: #BBB"> </span>actions/setup-node@v4
+<span style="color: #BBB">        </span><span style="color: #062873; font-weight: bold">with</span>:
+<span style="color: #BBB">          </span><span style="color: #062873; font-weight: bold">node-version</span>:<span style="color: #BBB"> </span>${{ matrix.node }}
+<span style="color: #BBB">          </span><span style="color: #062873; font-weight: bold">cache</span>:<span style="color: #BBB"> </span>npm<span style="color: #BBB">                     </span><span style="color: #60A0B0; font-style: italic"># built-in dep cache</span>
+
+<span style="color: #BBB">      </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">run</span>:<span style="color: #BBB"> </span>npm ci --no-audit --no-fund
+<span style="color: #BBB">      </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">run</span>:<span style="color: #BBB"> </span>npm run lint
+<span style="color: #BBB">      </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">run</span>:<span style="color: #BBB"> </span>npm test -- --coverage
+<span style="color: #BBB">      </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">uses</span>:<span style="color: #BBB"> </span>actions/upload-artifact@v4
+<span style="color: #BBB">        </span><span style="color: #062873; font-weight: bold">with</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> name</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">coverage-$</span>{{<span style="color: #BBB"> </span><span style="color: #BB60D5">matrix.node</span><span style="color: #BBB"> </span>}},<span style="color: #062873; font-weight: bold"> path</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">coverage/</span><span style="color: #BBB"> </span>}
+
+<span style="color: #BBB">  </span><span style="color: #60A0B0; font-style: italic"># -------- 2. security + SBOM (runs in parallel with test) --------</span>
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">security</span>:
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">runs-on</span>:<span style="color: #BBB"> </span>ubuntu-latest
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">steps</span>:
+<span style="color: #BBB">      </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">uses</span>:<span style="color: #BBB"> </span>actions/checkout@v4
+<span style="color: #BBB">      </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">name</span>:<span style="color: #BBB"> </span>Trivy FS scan
+<span style="color: #BBB">        </span><span style="color: #062873; font-weight: bold">uses</span>:<span style="color: #BBB"> </span>aquasecurity/trivy-action@0.24.0
+<span style="color: #BBB">        </span><span style="color: #062873; font-weight: bold">with</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> scan-type</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">fs</span>,<span style="color: #062873; font-weight: bold"> severity</span>:<span style="color: #BBB"> </span><span style="color: #4070A0">'HIGH,CRITICAL'</span>,<span style="color: #062873; font-weight: bold"> exit-code</span>:<span style="color: #BBB"> </span><span style="color: #4070A0">'1'</span><span style="color: #BBB"> </span>}
+<span style="color: #BBB">      </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">name</span>:<span style="color: #BBB"> </span>SBOM (CycloneDX)
+<span style="color: #BBB">        </span><span style="color: #062873; font-weight: bold">uses</span>:<span style="color: #BBB"> </span>anchore/sbom-action@v0
+<span style="color: #BBB">        </span><span style="color: #062873; font-weight: bold">with</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> format</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">cyclonedx-json</span>,<span style="color: #062873; font-weight: bold"> output-file</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">sbom.json</span><span style="color: #BBB"> </span>}
+<span style="color: #BBB">      </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">uses</span>:<span style="color: #BBB"> </span>actions/upload-artifact@v4
+<span style="color: #BBB">        </span><span style="color: #062873; font-weight: bold">with</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> name</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">sbom</span>,<span style="color: #062873; font-weight: bold"> path</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">sbom.json</span><span style="color: #BBB"> </span>}
+
+<span style="color: #BBB">  </span><span style="color: #60A0B0; font-style: italic"># -------- 3. build + push container (only on main) --------</span>
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">image</span>:
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">needs</span>:<span style="color: #BBB"> </span>[<span style="color: #BB60D5">test</span>,<span style="color: #BBB"> </span><span style="color: #BB60D5">security</span>]
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">if</span>:<span style="color: #BBB"> </span>github.ref == 'refs/heads/main'
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">runs-on</span>:<span style="color: #BBB"> </span>ubuntu-latest
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">outputs</span>:
+<span style="color: #BBB">      </span><span style="color: #062873; font-weight: bold">image</span>:<span style="color: #BBB"> </span>${{ steps.meta.outputs.tags }}
+<span style="color: #BBB">      </span><span style="color: #062873; font-weight: bold">digest</span>:<span style="color: #BBB"> </span>${{ steps.build.outputs.digest }}
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">steps</span>:
+<span style="color: #BBB">      </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">uses</span>:<span style="color: #BBB"> </span>actions/checkout@v4
+<span style="color: #BBB">      </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">uses</span>:<span style="color: #BBB"> </span>docker/setup-buildx-action@v3<span style="color: #BBB">   </span><span style="color: #60A0B0; font-style: italic"># BuildKit for cache + multi-arch</span>
+<span style="color: #BBB">      </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">name</span>:<span style="color: #BBB"> </span>Login GHCR
+<span style="color: #BBB">        </span><span style="color: #062873; font-weight: bold">uses</span>:<span style="color: #BBB"> </span>docker/login-action@v3
+<span style="color: #BBB">        </span><span style="color: #062873; font-weight: bold">with</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> registry</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">ghcr.io</span>,<span style="color: #062873; font-weight: bold"> username</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">$</span>{{<span style="color: #BBB"> </span><span style="color: #BB60D5">github.actor</span><span style="color: #BBB"> </span>}},<span style="color: #062873; font-weight: bold"> password</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">$</span>{{<span style="color: #BBB"> </span><span style="color: #BB60D5">secrets.GITHUB_TOKEN</span><span style="color: #BBB"> </span>}}<span style="color: #BBB"> </span>}
+
+<span style="color: #BBB">      </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">id</span>:<span style="color: #BBB"> </span>meta
+<span style="color: #BBB">        </span><span style="color: #062873; font-weight: bold">uses</span>:<span style="color: #BBB"> </span>docker/metadata-action@v5<span style="color: #BBB">       </span><span style="color: #60A0B0; font-style: italic"># SHA + semver tags</span>
+<span style="color: #BBB">        </span><span style="color: #062873; font-weight: bold">with</span>:
+<span style="color: #BBB">          </span><span style="color: #062873; font-weight: bold">images</span>:<span style="color: #BBB"> </span>ghcr.io/${{ github.repository }}
+<span style="color: #BBB">          </span><span style="color: #062873; font-weight: bold">tags</span>:<span style="color: #BBB"> </span>|
+<span style="color: #BBB">            </span><span style="color: #60ADD5">type=sha,prefix=,format=long</span>
+<span style="color: #BBB">            </span><span style="color: #60ADD5">type=semver,pattern={{version}}</span>
+
+<span style="color: #BBB">      </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">id</span>:<span style="color: #BBB"> </span>build
+<span style="color: #BBB">        </span><span style="color: #062873; font-weight: bold">uses</span>:<span style="color: #BBB"> </span>docker/build-push-action@v6
+<span style="color: #BBB">        </span><span style="color: #062873; font-weight: bold">with</span>:
+<span style="color: #BBB">          </span><span style="color: #062873; font-weight: bold">push</span>:<span style="color: #BBB"> </span>true
+<span style="color: #BBB">          </span><span style="color: #062873; font-weight: bold">tags</span>:<span style="color: #BBB"> </span>${{ steps.meta.outputs.tags }}
+<span style="color: #BBB">          </span><span style="color: #062873; font-weight: bold">platforms</span>:<span style="color: #BBB"> </span>linux/amd64,linux/arm64
+<span style="color: #BBB">          </span><span style="color: #062873; font-weight: bold">cache-from</span>:<span style="color: #BBB"> </span>type=gha<span style="color: #BBB">                </span><span style="color: #60A0B0; font-style: italic"># shared cache across runs</span>
+<span style="color: #BBB">          </span><span style="color: #062873; font-weight: bold">cache-to</span>:<span style="color: #BBB">   </span>type=gha,mode=max
+<span style="color: #BBB">          </span><span style="color: #062873; font-weight: bold">provenance</span>:<span style="color: #BBB"> </span>true<span style="color: #BBB">                    </span><span style="color: #60A0B0; font-style: italic"># SLSA attestation</span>
+<span style="color: #BBB">          </span><span style="color: #062873; font-weight: bold">sbom</span>:<span style="color: #BBB"> </span>true
+
+<span style="color: #BBB">  </span><span style="color: #60A0B0; font-style: italic"># -------- 4. deploy to AWS via OIDC (no static keys!) --------</span>
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">deploy</span>:
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">needs</span>:<span style="color: #BBB"> </span>image
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">runs-on</span>:<span style="color: #BBB"> </span>ubuntu-latest
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">environment</span>:<span style="color: #BBB"> </span>production<span style="color: #BBB">                   </span><span style="color: #60A0B0; font-style: italic"># requires reviewer approval</span>
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">steps</span>:
+<span style="color: #BBB">      </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">uses</span>:<span style="color: #BBB"> </span>aws-actions/configure-aws-credentials@v4
+<span style="color: #BBB">        </span><span style="color: #062873; font-weight: bold">with</span>:
+<span style="color: #BBB">          </span><span style="color: #062873; font-weight: bold">role-to-assume</span>:<span style="color: #BBB"> </span>arn:aws:iam::123456789012:role/github-oidc-deploy
+<span style="color: #BBB">          </span><span style="color: #062873; font-weight: bold">aws-region</span>:<span style="color: #BBB"> </span>us-east-1
+<span style="color: #BBB">      </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">name</span>:<span style="color: #BBB"> </span>Update ECS service
+<span style="color: #BBB">        </span><span style="color: #062873; font-weight: bold">run</span>:<span style="color: #BBB"> </span>|
+<span style="color: #BBB">          </span><span style="color: #60ADD5">aws ecs update-service --cluster prod --service api \</span>
+<span style="color: #BBB">            </span><span style="color: #60ADD5">--force-new-deployment --desired-count 3</span>
+<span style="color: #BBB">          </span><span style="color: #60ADD5">aws ecs wait services-stable --cluster prod --services api</span>
+</code></pre></div>
+
+<p>Why this is production-grade:
+- <code>concurrency</code> kills stale PR runs → saves CI minutes and prevents racing deploys.
+- <code>fetch-depth: 0</code> so tools that diff history (semgrep, release-please) work.
+- <code>id-token: write</code> + <code>configure-aws-credentials</code> with role ARN → <strong>zero stored AWS keys</strong>.
+- <code>environment: production</code> adds required-reviewer gates.
+- Image tagged with <strong>both</strong> SHA and semver → traceable deploys.</p>
+<h3 id="24-reusable-workflow-cross-repo-dry">2.4 Reusable workflow (cross-repo DRY)</h3>
+<p><code>.github/workflows/_reusable-node-ci.yml</code>:</p>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code><span style="color: #062873; font-weight: bold">on</span>:
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">workflow_call</span>:
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">inputs</span>:
+<span style="color: #BBB">      </span><span style="color: #062873; font-weight: bold">node-version</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> type</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">string</span>,<span style="color: #062873; font-weight: bold"> default</span>:<span style="color: #BBB"> </span><span style="color: #4070A0">'20'</span><span style="color: #BBB"> </span>}
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">secrets</span>:
+<span style="color: #BBB">      </span><span style="color: #062873; font-weight: bold">NPM_TOKEN</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> required</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">false</span><span style="color: #BBB"> </span>}
+
+<span style="color: #062873; font-weight: bold">jobs</span>:
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">build</span>:
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">runs-on</span>:<span style="color: #BBB"> </span>ubuntu-latest
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">steps</span>:
+<span style="color: #BBB">      </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">uses</span>:<span style="color: #BBB"> </span>actions/checkout@v4
+<span style="color: #BBB">      </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">uses</span>:<span style="color: #BBB"> </span>actions/setup-node@v4
+<span style="color: #BBB">        </span><span style="color: #062873; font-weight: bold">with</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> node-version</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">$</span>{{<span style="color: #BBB"> </span><span style="color: #BB60D5">inputs.node-version</span><span style="color: #BBB"> </span>}},<span style="color: #062873; font-weight: bold"> cache</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">npm</span><span style="color: #BBB"> </span>}
+<span style="color: #BBB">      </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">run</span>:<span style="color: #BBB"> </span>npm ci
+<span style="color: #BBB">      </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">run</span>:<span style="color: #BBB"> </span>npm test
+</code></pre></div>
+
+<p>Caller:</p>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code><span style="color: #062873; font-weight: bold">jobs</span>:
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">ci</span>:
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">uses</span>:<span style="color: #BBB"> </span>my-org/.github/.github/workflows/_reusable-node-ci.yml@main
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">with</span>:<span style="color: #BBB">  </span>{<span style="color: #062873; font-weight: bold"> node-version</span>:<span style="color: #BBB"> </span><span style="color: #4070A0">'20'</span><span style="color: #BBB"> </span>}
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">secrets</span>:<span style="color: #BBB"> </span>inherit
+</code></pre></div>
+
+<h3 id="25-composite-action-local-reusable-steps">2.5 Composite Action (local reusable steps)</h3>
+<p><code>.github/actions/aws-oidc-login/action.yml</code>:</p>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code><span style="color: #062873; font-weight: bold">name</span>:<span style="color: #BBB"> </span>AWS OIDC login
+<span style="color: #062873; font-weight: bold">description</span>:<span style="color: #BBB"> </span>Assume role via GitHub OIDC
+<span style="color: #062873; font-weight: bold">inputs</span>:
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">role</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> required</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">true</span><span style="color: #BBB"> </span>}
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">region</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> default</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">us-east-1</span><span style="color: #BBB"> </span>}
+<span style="color: #062873; font-weight: bold">runs</span>:
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">using</span>:<span style="color: #BBB"> </span>composite
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">steps</span>:
+<span style="color: #BBB">    </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">uses</span>:<span style="color: #BBB"> </span>aws-actions/configure-aws-credentials@v4
+<span style="color: #BBB">      </span><span style="color: #062873; font-weight: bold">with</span>:
+<span style="color: #BBB">        </span><span style="color: #062873; font-weight: bold">role-to-assume</span>:<span style="color: #BBB"> </span>${{ inputs.role }}
+<span style="color: #BBB">        </span><span style="color: #062873; font-weight: bold">aws-region</span>:<span style="color: #BBB"> </span>${{ inputs.region }}
+<span style="color: #BBB">    </span>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">run</span>:<span style="color: #BBB"> </span>aws sts get-caller-identity
+<span style="color: #BBB">      </span><span style="color: #062873; font-weight: bold">shell</span>:<span style="color: #BBB"> </span>bash
+</code></pre></div>
+
+<p>Use anywhere: <code>- uses: ./.github/actions/aws-oidc-login</code>.</p>
+<h3 id="26-production-jenkinsfile-declarative">2.6 Production <code>Jenkinsfile</code> (Declarative)</h3>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code><span style="color: #555; font-weight: bold">@Library</span><span style="color: #666">(</span><span style="color: #4070A0">'platform-shared@v3'</span><span style="color: #666">)</span><span style="color: #BBB"> </span>_<span style="color: #BBB">     </span><span style="color: #60A0B0; font-style: italic">// pinned shared library version</span>
+
+pipeline<span style="color: #BBB"> </span><span style="color: #666">{</span>
+<span style="color: #BBB">  </span>agent<span style="color: #BBB"> </span>none<span style="color: #BBB">                          </span><span style="color: #60A0B0; font-style: italic">// decide per-stage; prevents idle controller load</span>
+
+<span style="color: #BBB">  </span>options<span style="color: #BBB"> </span><span style="color: #666">{</span>
+<span style="color: #BBB">    </span>timeout<span style="color: #666">(</span><span style="color: #002070; font-weight: bold">time:</span><span style="color: #BBB"> </span><span style="color: #40A070">45</span><span style="color: #666">,</span><span style="color: #BBB"> </span><span style="color: #002070; font-weight: bold">unit:</span><span style="color: #BBB"> </span><span style="color: #4070A0">'MINUTES'</span><span style="color: #666">)</span>
+<span style="color: #BBB">    </span>buildDiscarder<span style="color: #666">(</span>logRotator<span style="color: #666">(</span><span style="color: #002070; font-weight: bold">numToKeepStr:</span><span style="color: #BBB"> </span><span style="color: #4070A0">'30'</span><span style="color: #666">,</span><span style="color: #BBB"> </span><span style="color: #002070; font-weight: bold">artifactNumToKeepStr:</span><span style="color: #BBB"> </span><span style="color: #4070A0">'10'</span><span style="color: #666">))</span>
+<span style="color: #BBB">    </span>disableConcurrentBuilds<span style="color: #666">(</span><span style="color: #002070; font-weight: bold">abortPrevious:</span><span style="color: #BBB"> </span><span style="color: #007020; font-weight: bold">true</span><span style="color: #666">)</span><span style="color: #BBB">   </span><span style="color: #60A0B0; font-style: italic">// auto-cancel superseded PRs</span>
+<span style="color: #BBB">    </span>ansiColor<span style="color: #666">(</span><span style="color: #4070A0">'xterm'</span><span style="color: #666">)</span>
+<span style="color: #BBB">    </span>timestamps<span style="color: #666">()</span>
+<span style="color: #BBB">  </span><span style="color: #666">}</span>
+
+<span style="color: #BBB">  </span>parameters<span style="color: #BBB"> </span><span style="color: #666">{</span>
+<span style="color: #BBB">    </span>choice<span style="color: #666">(</span><span style="color: #002070; font-weight: bold">name:</span><span style="color: #BBB"> </span><span style="color: #4070A0">'ENV'</span><span style="color: #666">,</span><span style="color: #BBB">    </span><span style="color: #002070; font-weight: bold">choices:</span><span style="color: #BBB"> </span><span style="color: #666">[</span><span style="color: #4070A0">'dev'</span><span style="color: #666">,</span><span style="color: #4070A0">'stage'</span><span style="color: #666">,</span><span style="color: #4070A0">'prod'</span><span style="color: #666">],</span><span style="color: #BBB"> </span><span style="color: #002070; font-weight: bold">description:</span><span style="color: #BBB"> </span><span style="color: #4070A0">'Target env'</span><span style="color: #666">)</span>
+<span style="color: #BBB">    </span>booleanParam<span style="color: #666">(</span><span style="color: #002070; font-weight: bold">name:</span><span style="color: #BBB"> </span><span style="color: #4070A0">'SKIP_TESTS'</span><span style="color: #666">,</span><span style="color: #BBB"> </span><span style="color: #002070; font-weight: bold">defaultValue:</span><span style="color: #BBB"> </span><span style="color: #007020; font-weight: bold">false</span><span style="color: #666">)</span>
+<span style="color: #BBB">  </span><span style="color: #666">}</span>
+
+<span style="color: #BBB">  </span>environment<span style="color: #BBB"> </span><span style="color: #666">{</span>
+<span style="color: #BBB">    </span>APP<span style="color: #BBB">     </span><span style="color: #666">=</span><span style="color: #BBB"> </span><span style="color: #4070A0">'orders-api'</span>
+<span style="color: #BBB">    </span>IMAGE<span style="color: #BBB">   </span><span style="color: #666">=</span><span style="color: #BBB"> </span><span style="color: #4070A0">"ghcr.io/acme/${APP}:${env.GIT_COMMIT.take(12)}"</span>
+<span style="color: #BBB">    </span>SONAR<span style="color: #BBB">   </span><span style="color: #666">=</span><span style="color: #BBB"> </span>credentials<span style="color: #666">(</span><span style="color: #4070A0">'sonar-token'</span><span style="color: #666">)</span><span style="color: #BBB">   </span><span style="color: #60A0B0; font-style: italic">// never echoed; masked in logs</span>
+<span style="color: #BBB">  </span><span style="color: #666">}</span>
+
+<span style="color: #BBB">  </span>stages<span style="color: #BBB"> </span><span style="color: #666">{</span>
+<span style="color: #BBB">    </span>stage<span style="color: #666">(</span><span style="color: #4070A0">'Checkout'</span><span style="color: #666">)</span><span style="color: #BBB"> </span><span style="color: #666">{</span>
+<span style="color: #BBB">      </span>agent<span style="color: #BBB"> </span><span style="color: #666">{</span><span style="color: #BBB"> </span>label<span style="color: #BBB"> </span><span style="color: #4070A0">'linux &amp;&amp; docker'</span><span style="color: #BBB"> </span><span style="color: #666">}</span>
+<span style="color: #BBB">      </span>steps<span style="color: #BBB"> </span><span style="color: #666">{</span><span style="color: #BBB"> </span>checkout<span style="color: #BBB"> </span>scm<span style="color: #BBB"> </span><span style="color: #666">}</span>
+<span style="color: #BBB">    </span><span style="color: #666">}</span>
+
+<span style="color: #BBB">    </span>stage<span style="color: #666">(</span><span style="color: #4070A0">'Build + Unit + SAST (parallel)'</span><span style="color: #666">)</span><span style="color: #BBB"> </span><span style="color: #666">{</span>
+<span style="color: #BBB">      </span>parallel<span style="color: #BBB"> </span><span style="color: #666">{</span>
+<span style="color: #BBB">        </span>stage<span style="color: #666">(</span><span style="color: #4070A0">'Build'</span><span style="color: #666">)</span><span style="color: #BBB">  </span><span style="color: #666">{</span><span style="color: #BBB"> </span>agent<span style="color: #BBB"> </span><span style="color: #666">{</span><span style="color: #BBB"> </span>label<span style="color: #BBB"> </span><span style="color: #4070A0">'linux &amp;&amp; docker'</span><span style="color: #BBB"> </span><span style="color: #666">}</span>
+<span style="color: #BBB">          </span>steps<span style="color: #BBB"> </span><span style="color: #666">{</span><span style="color: #BBB"> </span>sh<span style="color: #BBB"> </span><span style="color: #4070A0">'make build'</span><span style="color: #BBB"> </span><span style="color: #666">;</span><span style="color: #BBB"> </span>stash<span style="color: #BBB"> </span><span style="color: #002070; font-weight: bold">name:</span><span style="color: #BBB"> </span><span style="color: #4070A0">'bin'</span><span style="color: #666">,</span><span style="color: #BBB"> </span><span style="color: #002070; font-weight: bold">includes:</span><span style="color: #BBB"> </span><span style="color: #4070A0">'build/**'</span><span style="color: #BBB"> </span><span style="color: #666">}</span><span style="color: #BBB"> </span><span style="color: #666">}</span>
+<span style="color: #BBB">        </span>stage<span style="color: #666">(</span><span style="color: #4070A0">'Unit'</span><span style="color: #666">)</span><span style="color: #BBB">   </span><span style="color: #666">{</span><span style="color: #BBB"> </span>agent<span style="color: #BBB"> </span><span style="color: #666">{</span><span style="color: #BBB"> </span>label<span style="color: #BBB"> </span><span style="color: #4070A0">'linux &amp;&amp; docker'</span><span style="color: #BBB"> </span><span style="color: #666">}</span>
+<span style="color: #BBB">          </span>when<span style="color: #BBB"> </span><span style="color: #666">{</span><span style="color: #BBB"> </span>expression<span style="color: #BBB"> </span><span style="color: #666">{</span><span style="color: #BBB"> </span><span style="color: #666">!</span>params<span style="color: #666">.</span><span style="color: #4070A0">SKIP_TESTS</span><span style="color: #BBB"> </span><span style="color: #666">}</span><span style="color: #BBB"> </span><span style="color: #666">}</span>
+<span style="color: #BBB">          </span>steps<span style="color: #BBB"> </span><span style="color: #666">{</span><span style="color: #BBB"> </span>sh<span style="color: #BBB"> </span><span style="color: #4070A0">'make test'</span><span style="color: #BBB"> </span><span style="color: #666">;</span><span style="color: #BBB"> </span>junit<span style="color: #BBB"> </span><span style="color: #4070A0">'reports/junit*.xml'</span><span style="color: #BBB"> </span><span style="color: #666">}</span><span style="color: #BBB"> </span><span style="color: #666">}</span>
+<span style="color: #BBB">        </span>stage<span style="color: #666">(</span><span style="color: #4070A0">'SAST'</span><span style="color: #666">)</span><span style="color: #BBB">   </span><span style="color: #666">{</span><span style="color: #BBB"> </span>agent<span style="color: #BBB"> </span><span style="color: #666">{</span><span style="color: #BBB"> </span>label<span style="color: #BBB"> </span><span style="color: #4070A0">'linux &amp;&amp; docker'</span><span style="color: #BBB"> </span><span style="color: #666">}</span>
+<span style="color: #BBB">          </span>steps<span style="color: #BBB"> </span><span style="color: #666">{</span><span style="color: #BBB"> </span>sh<span style="color: #BBB"> </span><span style="color: #4070A0">'sonar-scanner -Dsonar.login=$SONAR'</span><span style="color: #BBB"> </span><span style="color: #666">}</span><span style="color: #BBB"> </span><span style="color: #666">}</span>
+<span style="color: #BBB">      </span><span style="color: #666">}</span>
+<span style="color: #BBB">    </span><span style="color: #666">}</span>
+
+<span style="color: #BBB">    </span>stage<span style="color: #666">(</span><span style="color: #4070A0">'Container'</span><span style="color: #666">)</span><span style="color: #BBB"> </span><span style="color: #666">{</span>
+<span style="color: #BBB">      </span>agent<span style="color: #BBB"> </span><span style="color: #666">{</span><span style="color: #BBB"> </span>label<span style="color: #BBB"> </span><span style="color: #4070A0">'linux &amp;&amp; docker'</span><span style="color: #BBB"> </span><span style="color: #666">}</span>
+<span style="color: #BBB">      </span>steps<span style="color: #BBB"> </span><span style="color: #666">{</span>
+<span style="color: #BBB">        </span>unstash<span style="color: #BBB"> </span><span style="color: #4070A0">'bin'</span>
+<span style="color: #BBB">        </span>sh<span style="color: #BBB"> </span><span style="color: #4070A0">"docker build -t ${IMAGE} ."</span>
+<span style="color: #BBB">        </span>sh<span style="color: #BBB"> </span><span style="color: #4070A0">"trivy image --exit-code 1 --severity HIGH,CRITICAL ${IMAGE}"</span>
+<span style="color: #BBB">        </span>withCredentials<span style="color: #666">([</span>usernamePassword<span style="color: #666">(</span><span style="color: #002070; font-weight: bold">credentialsId:</span><span style="color: #BBB"> </span><span style="color: #4070A0">'ghcr'</span><span style="color: #666">,</span><span style="color: #BBB"> </span><span style="color: #002070; font-weight: bold">usernameVariable:</span><span style="color: #BBB"> </span><span style="color: #4070A0">'U'</span><span style="color: #666">,</span><span style="color: #BBB"> </span><span style="color: #002070; font-weight: bold">passwordVariable:</span><span style="color: #BBB"> </span><span style="color: #4070A0">'P'</span><span style="color: #666">)])</span><span style="color: #BBB"> </span><span style="color: #666">{</span>
+<span style="color: #BBB">          </span>sh<span style="color: #BBB"> </span><span style="color: #4070A0">'echo $P | docker login ghcr.io -u $U --password-stdin'</span>
+<span style="color: #BBB">          </span>sh<span style="color: #BBB"> </span><span style="color: #4070A0">"docker push ${IMAGE}"</span>
+<span style="color: #BBB">        </span><span style="color: #666">}</span>
+<span style="color: #BBB">      </span><span style="color: #666">}</span>
+<span style="color: #BBB">    </span><span style="color: #666">}</span>
+
+<span style="color: #BBB">    </span>stage<span style="color: #666">(</span><span style="color: #4070A0">'Deploy'</span><span style="color: #666">)</span><span style="color: #BBB"> </span><span style="color: #666">{</span>
+<span style="color: #BBB">      </span>when<span style="color: #BBB"> </span><span style="color: #666">{</span><span style="color: #BBB"> </span>expression<span style="color: #BBB"> </span><span style="color: #666">{</span><span style="color: #BBB"> </span>params<span style="color: #666">.</span><span style="color: #4070A0">ENV</span><span style="color: #BBB"> </span><span style="color: #666">!=</span><span style="color: #BBB"> </span><span style="color: #4070A0">'prod'</span><span style="color: #BBB"> </span><span style="color: #666">}</span><span style="color: #BBB"> </span><span style="color: #666">}</span>
+<span style="color: #BBB">      </span>agent<span style="color: #BBB"> </span><span style="color: #666">{</span><span style="color: #BBB"> </span>label<span style="color: #BBB"> </span><span style="color: #4070A0">'linux &amp;&amp; kubectl'</span><span style="color: #BBB"> </span><span style="color: #666">}</span>
+<span style="color: #BBB">      </span>steps<span style="color: #BBB"> </span><span style="color: #666">{</span><span style="color: #BBB"> </span>deployApp<span style="color: #BBB"> </span><span style="color: #002070; font-weight: bold">env:</span><span style="color: #BBB"> </span>params<span style="color: #666">.</span><span style="color: #4070A0">ENV</span><span style="color: #666">,</span><span style="color: #BBB"> </span><span style="color: #002070; font-weight: bold">image:</span><span style="color: #BBB"> </span>env<span style="color: #666">.</span><span style="color: #4070A0">IMAGE</span><span style="color: #BBB"> </span><span style="color: #666">}</span><span style="color: #BBB">   </span><span style="color: #60A0B0; font-style: italic">// call shared-lib step</span>
+<span style="color: #BBB">    </span><span style="color: #666">}</span>
+
+<span style="color: #BBB">    </span>stage<span style="color: #666">(</span><span style="color: #4070A0">'Approve Prod'</span><span style="color: #666">)</span><span style="color: #BBB"> </span><span style="color: #666">{</span>
+<span style="color: #BBB">      </span>when<span style="color: #BBB"> </span><span style="color: #666">{</span><span style="color: #BBB"> </span>expression<span style="color: #BBB"> </span><span style="color: #666">{</span><span style="color: #BBB"> </span>params<span style="color: #666">.</span><span style="color: #4070A0">ENV</span><span style="color: #BBB"> </span><span style="color: #666">==</span><span style="color: #BBB"> </span><span style="color: #4070A0">'prod'</span><span style="color: #BBB"> </span><span style="color: #666">}</span><span style="color: #BBB"> </span><span style="color: #666">}</span>
+<span style="color: #BBB">      </span>options<span style="color: #BBB"> </span><span style="color: #666">{</span><span style="color: #BBB"> </span>timeout<span style="color: #666">(</span><span style="color: #002070; font-weight: bold">time:</span><span style="color: #BBB"> </span><span style="color: #40A070">30</span><span style="color: #666">,</span><span style="color: #BBB"> </span><span style="color: #002070; font-weight: bold">unit:</span><span style="color: #BBB"> </span><span style="color: #4070A0">'MINUTES'</span><span style="color: #666">)</span><span style="color: #BBB"> </span><span style="color: #666">}</span>
+<span style="color: #BBB">      </span>steps<span style="color: #BBB"> </span><span style="color: #666">{</span>
+<span style="color: #BBB">        </span>input<span style="color: #BBB"> </span><span style="color: #002070; font-weight: bold">message:</span><span style="color: #BBB"> </span><span style="color: #4070A0">"Promote ${IMAGE} to prod?"</span><span style="color: #666">,</span><span style="color: #BBB"> </span><span style="color: #002070; font-weight: bold">submitter:</span><span style="color: #BBB"> </span><span style="color: #4070A0">'release-managers'</span>
+<span style="color: #BBB">      </span><span style="color: #666">}</span>
+<span style="color: #BBB">    </span><span style="color: #666">}</span>
+
+<span style="color: #BBB">    </span>stage<span style="color: #666">(</span><span style="color: #4070A0">'Prod deploy (canary)'</span><span style="color: #666">)</span><span style="color: #BBB"> </span><span style="color: #666">{</span>
+<span style="color: #BBB">      </span>when<span style="color: #BBB"> </span><span style="color: #666">{</span><span style="color: #BBB"> </span>expression<span style="color: #BBB"> </span><span style="color: #666">{</span><span style="color: #BBB"> </span>params<span style="color: #666">.</span><span style="color: #4070A0">ENV</span><span style="color: #BBB"> </span><span style="color: #666">==</span><span style="color: #BBB"> </span><span style="color: #4070A0">'prod'</span><span style="color: #BBB"> </span><span style="color: #666">}</span><span style="color: #BBB"> </span><span style="color: #666">}</span>
+<span style="color: #BBB">      </span>agent<span style="color: #BBB"> </span><span style="color: #666">{</span><span style="color: #BBB"> </span>label<span style="color: #BBB"> </span><span style="color: #4070A0">'linux &amp;&amp; kubectl'</span><span style="color: #BBB"> </span><span style="color: #666">}</span>
+<span style="color: #BBB">      </span>steps<span style="color: #BBB"> </span><span style="color: #666">{</span><span style="color: #BBB"> </span>deployApp<span style="color: #BBB"> </span><span style="color: #002070; font-weight: bold">env:</span><span style="color: #BBB"> </span><span style="color: #4070A0">'prod'</span><span style="color: #666">,</span><span style="color: #BBB"> </span><span style="color: #002070; font-weight: bold">image:</span><span style="color: #BBB"> </span>env<span style="color: #666">.</span><span style="color: #4070A0">IMAGE</span><span style="color: #666">,</span><span style="color: #BBB"> </span><span style="color: #002070; font-weight: bold">strategy:</span><span style="color: #BBB"> </span><span style="color: #4070A0">'canary'</span><span style="color: #BBB"> </span><span style="color: #666">}</span>
+<span style="color: #BBB">    </span><span style="color: #666">}</span>
+<span style="color: #BBB">  </span><span style="color: #666">}</span>
+
+<span style="color: #BBB">  </span>post<span style="color: #BBB"> </span><span style="color: #666">{</span>
+<span style="color: #BBB">    </span>success<span style="color: #BBB"> </span><span style="color: #666">{</span><span style="color: #BBB"> </span>notifySlack<span style="color: #666">(</span><span style="color: #002070; font-weight: bold">status:</span><span style="color: #BBB"> </span><span style="color: #4070A0">'ok'</span><span style="color: #666">,</span><span style="color: #BBB">   </span><span style="color: #002070; font-weight: bold">channel:</span><span style="color: #BBB"> </span><span style="color: #4070A0">'#deploys'</span><span style="color: #666">)</span><span style="color: #BBB"> </span><span style="color: #666">}</span>
+<span style="color: #BBB">    </span>failure<span style="color: #BBB"> </span><span style="color: #666">{</span><span style="color: #BBB"> </span>notifySlack<span style="color: #666">(</span><span style="color: #002070; font-weight: bold">status:</span><span style="color: #BBB"> </span><span style="color: #4070A0">'fail'</span><span style="color: #666">,</span><span style="color: #BBB"> </span><span style="color: #002070; font-weight: bold">channel:</span><span style="color: #BBB"> </span><span style="color: #4070A0">'#deploys'</span><span style="color: #666">)</span><span style="color: #BBB"> </span><span style="color: #666">}</span>
+<span style="color: #BBB">    </span>always<span style="color: #BBB">  </span><span style="color: #666">{</span><span style="color: #BBB"> </span>cleanWs<span style="color: #666">()</span><span style="color: #BBB"> </span><span style="color: #666">}</span><span style="color: #BBB">               </span><span style="color: #60A0B0; font-style: italic">// scrub workspace to avoid cross-build leaks</span>
+<span style="color: #BBB">  </span><span style="color: #666">}</span>
+<span style="color: #666">}</span>
+</code></pre></div>
+
+<h3 id="27-jenkins-shared-library-varsdeployappgroovy">2.7 Jenkins Shared Library (<code>vars/deployApp.groovy</code>)</h3>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code><span style="color: #60A0B0; font-style: italic">// Usage: deployApp env: 'stage', image: 'ghcr.io/acme/api:abc123', strategy: 'rolling'</span>
+<span style="color: #902000">def</span><span style="color: #BBB"> </span><span style="color: #06287E">call</span><span style="color: #666">(</span>Map<span style="color: #BBB"> </span>cfg<span style="color: #BBB"> </span><span style="color: #666">=</span><span style="color: #BBB"> </span><span style="color: #666">[:])</span><span style="color: #BBB"> </span><span style="color: #666">{</span>
+<span style="color: #BBB">  </span><span style="color: #902000">def</span><span style="color: #BBB"> </span>env<span style="color: #BBB">      </span><span style="color: #666">=</span><span style="color: #BBB"> </span>cfg<span style="color: #666">.</span><span style="color: #4070A0">env</span><span style="color: #BBB">      </span><span style="color: #666">?:</span><span style="color: #BBB"> </span>error<span style="color: #666">(</span><span style="color: #4070A0">'env required'</span><span style="color: #666">)</span>
+<span style="color: #BBB">  </span><span style="color: #902000">def</span><span style="color: #BBB"> </span>image<span style="color: #BBB">    </span><span style="color: #666">=</span><span style="color: #BBB"> </span>cfg<span style="color: #666">.</span><span style="color: #4070A0">image</span><span style="color: #BBB">    </span><span style="color: #666">?:</span><span style="color: #BBB"> </span>error<span style="color: #666">(</span><span style="color: #4070A0">'image required'</span><span style="color: #666">)</span>
+<span style="color: #BBB">  </span><span style="color: #902000">def</span><span style="color: #BBB"> </span>strategy<span style="color: #BBB"> </span><span style="color: #666">=</span><span style="color: #BBB"> </span>cfg<span style="color: #666">.</span><span style="color: #4070A0">strategy</span><span style="color: #BBB"> </span><span style="color: #666">?:</span><span style="color: #BBB"> </span><span style="color: #4070A0">'rolling'</span>
+
+<span style="color: #BBB">  </span>withCredentials<span style="color: #666">([</span>file<span style="color: #666">(</span><span style="color: #002070; font-weight: bold">credentialsId:</span><span style="color: #BBB"> </span><span style="color: #4070A0">"kubeconfig-${env}"</span><span style="color: #666">,</span><span style="color: #BBB"> </span><span style="color: #002070; font-weight: bold">variable:</span><span style="color: #BBB"> </span><span style="color: #4070A0">'KCFG'</span><span style="color: #666">)])</span><span style="color: #BBB"> </span><span style="color: #666">{</span>
+<span style="color: #BBB">    </span>sh<span style="color: #BBB"> </span><span style="color: #4070A0">"""</span>
+<span style="color: #4070A0">      export KUBECONFIG=\$KCFG</span>
+<span style="color: #4070A0">      helm upgrade --install api ./chart \\</span>
+<span style="color: #4070A0">        -n app-${env} --create-namespace \\</span>
+<span style="color: #4070A0">        --set image=${image} \\</span>
+<span style="color: #4070A0">        --set strategy=${strategy} \\</span>
+<span style="color: #4070A0">        --atomic --timeout 5m --wait</span>
+<span style="color: #4070A0">      kubectl -n app-${env} rollout status deploy/api --timeout=5m</span>
+<span style="color: #4070A0">    """</span>
+<span style="color: #BBB">  </span><span style="color: #666">}</span>
+<span style="color: #666">}</span>
+</code></pre></div>
+
+<p>Project layout (<code>platform-shared</code> repo):</p>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code>vars/
+  deployApp.groovy           # callable as deployApp(...)
+  notifySlack.groovy
+src/com/acme/ci/
+  Semver.groovy              # classes
+resources/
+  canary-steps.yaml
+</code></pre></div>
+
+<hr>
+<h2 id="3-tiered-scenario-based-interview-qa">3. Tiered Scenario-Based Interview Q&amp;A</h2>
+<h3 id="basic-foundational-20-questions">Basic — Foundational (20 Questions)</h3>
+<p><strong>Q1. What's the difference between <code>git fetch</code> and <code>git pull</code>?</strong>
+<code>fetch</code> downloads remote refs without changing your working tree. <code>pull</code> = <code>fetch</code> + <code>merge</code> (or <code>rebase</code> if configured) into the current branch.</p>
+<p><strong>Q2. What does <code>git add</code> actually do?</strong>
+Copies the file snapshot into the <strong>index</strong> (staging area, <code>.git/index</code>). The next <code>commit</code> snapshots the index, not the working tree.</p>
+<p><strong>Q3. Difference between <code>git reset</code> and <code>git revert</code>?</strong>
+<code>reset</code> rewrites history by moving <code>HEAD</code> (and optionally the index/working tree). <code>revert</code> creates a <strong>new commit</strong> that undoes a previous one — safe on shared branches.</p>
+<p><strong>Q4. What is <code>HEAD</code>?</strong>
+A pointer to the currently checked-out commit. Usually points to a branch ref (<code>refs/heads/main</code>); can be "detached" when pointing directly to a SHA.</p>
+<p><strong>Q5. What is a fast-forward merge?</strong>
+When the target branch has no new commits, Git just moves its pointer forward to the feature branch's tip — no merge commit. Prevent with <code>--no-ff</code> to keep an explicit merge record.</p>
+<p><strong>Q6. What does <code>.gitignore</code> do, and does it affect already-tracked files?</strong>
+Tells Git to ignore matching <strong>untracked</strong> files. Already-tracked files are <strong>unaffected</strong> until you <code>git rm --cached &lt;file&gt;</code> and commit.</p>
+<p><strong>Q7. What is a merge conflict and how do you resolve it?</strong>
+Two branches changed the same lines. Git marks conflicts with <code>&lt;&lt;&lt;&lt;&lt;&lt;&lt;</code>, <code>=======</code>, <code>&gt;&gt;&gt;&gt;&gt;&gt;&gt;</code>. Edit to the final content, <code>git add</code>, then <code>git commit</code> (or <code>git merge --continue</code>).</p>
+<p><strong>Q8. Difference between <code>merge</code> and <code>rebase</code>?</strong>
+<code>merge</code> preserves history and adds a merge commit. <code>rebase</code> replays your commits onto the tip of another branch → linear history but rewrites SHAs. Rule: <strong>don't rebase shared branches</strong>.</p>
+<p><strong>Q9. What is a Pull Request (PR)?</strong>
+A proposal to merge changes from one branch into another, reviewed and checked by CI before merging.</p>
+<p><strong>Q10. What is a CI pipeline?</strong>
+An automated sequence that builds, tests, and validates code on every change. Fast feedback replaces manual verification.</p>
+<p><strong>Q11. What is the difference between CI and CD?</strong>
+CI = Continuous Integration (merge + validate frequently). CD = Continuous Delivery (always deployable artifact) or Continuous Deployment (every green commit auto-deploys to prod).</p>
+<p><strong>Q12. What is a build artifact?</strong>
+The output of a build (JAR, Docker image, binary, SBOM). Immutable, versioned, promoted across environments — never rebuilt per-env.</p>
+<p><strong>Q13. What does a GitHub Actions <code>workflow</code> contain?</strong>
+A YAML file in <code>.github/workflows/</code> with <code>on:</code> triggers, <code>jobs:</code> list, each with <code>steps:</code> that run commands or <code>uses:</code> actions on a runner.</p>
+<p><strong>Q14. What is a matrix build?</strong>
+A strategy to run the same job across multiple variable combinations (OS, language version). Defined under <code>strategy.matrix</code>.</p>
+<p><strong>Q15. Difference between a self-hosted runner and GitHub-hosted?</strong>
+GitHub-hosted = ephemeral, managed VMs with standard tools. Self-hosted = your infrastructure (control over tools, private network access, cost). Self-hosted must be hardened — never run untrusted code from forks.</p>
+<p><strong>Q16. What is an environment in GitHub Actions?</strong>
+A protection boundary around deploys: can require reviewers, restrict branches, and scope secrets only to that environment.</p>
+<p><strong>Q17. Jenkins: Scripted vs Declarative pipeline?</strong>
+Scripted is raw Groovy with full flexibility and no guardrails. Declarative is a structured DSL (<code>pipeline { ... }</code>) that's easier to read, validate, and visualize — the recommended default.</p>
+<p><strong>Q18. What is a Jenkins agent?</strong>
+A worker node that executes pipeline steps. Can be static, Docker-based, or Kubernetes pod template (ephemeral). Controller delegates work to agents.</p>
+<p><strong>Q19. What is <code>Jenkinsfile</code>?</strong>
+A pipeline definition in the repo (Pipeline-as-Code). Jenkins discovers it via Multibranch/Organization Folders and runs a build per branch/PR.</p>
+<p><strong>Q20. Where should secrets live in CI?</strong>
+In a secrets manager / CI secrets store (GitHub Secrets, Jenkins Credentials, Vault). <strong>Never</strong> in the repo, never in plain env files, never echoed to logs.</p>
+<hr>
+<h3 id="intermediate-implementation-security-optimization-20-questions">Intermediate — Implementation, Security &amp; Optimization (20 Questions)</h3>
+<p><strong>Q1. How do you rewrite the last 3 commits to squash them into one?</strong>
+<code>git rebase -i HEAD~3</code>, change <code>pick</code> to <code>squash</code> (or <code>fixup</code>) for the two later commits, save; then <code>git push --force-with-lease</code> if the branch is already pushed.</p>
+<p><strong>Q2. Why is <code>--force-with-lease</code> preferred over <code>--force</code>?</strong>
+<code>--force</code> blindly overwrites the remote — may destroy teammates' commits. <code>--force-with-lease</code> fails if the remote ref moved since you last fetched, protecting concurrent pushes.</p>
+<p><strong>Q3. Trunk-based vs GitFlow — when to choose which?</strong>
+Trunk-based for SaaS with mature CI and feature flags — enables continuous deployment, minimizes merge conflicts. GitFlow for products with versioned releases and long support (desktop, mobile store builds). Most modern web teams pick trunk.</p>
+<p><strong>Q4. How do you keep a branch up to date with <code>main</code> without ugly merge commits?</strong>
+<code>git fetch origin &amp;&amp; git rebase origin/main</code>. Resolve conflicts, <code>git rebase --continue</code>, then <code>git push --force-with-lease</code>.</p>
+<p><strong>Q5. How do you cherry-pick a hotfix from <code>main</code> into a release branch?</strong>
+<code>git switch release/1.4 &amp;&amp; git cherry-pick &lt;sha&gt;</code> (or <code>-x</code> to annotate origin). If conflicts, resolve, <code>git cherry-pick --continue</code>.</p>
+<p><strong>Q6. How do you use OIDC to deploy to AWS from GitHub Actions without static keys?</strong>
+Create an IAM OIDC provider for <code>token.actions.githubusercontent.com</code>, a role with trust policy restricting <code>sub</code> to specific repo/branch/environment, then in workflow:</p>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code><span style="color: #062873; font-weight: bold">permissions</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> id-token</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">write</span>,<span style="color: #062873; font-weight: bold"> contents</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">read</span><span style="color: #BBB"> </span>}
+-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">uses</span>:<span style="color: #BBB"> </span>aws-actions/configure-aws-credentials@v4
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">with</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> role-to-assume</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">arn</span>:<span style="color: #BB60D5">aws</span>:<span style="color: #BB60D5">iam</span>::<span style="color: #BB60D5">...</span>:<span style="color: #BB60D5">role/gha-deploy</span>,<span style="color: #062873; font-weight: bold"> aws-region</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">us-east-1</span><span style="color: #BBB"> </span>}
+</code></pre></div>
+
+<p>Result: short-lived STS tokens per job run, auditable, no secrets to rotate.</p>
+<p><strong>Q7. How do you cancel outdated runs when a developer pushes rapidly to a PR?</strong></p>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code><span style="color: #062873; font-weight: bold">concurrency</span>:
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">group</span>:<span style="color: #BBB"> </span>${{ github.workflow }}-${{ github.ref }}
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">cancel-in-progress</span>:<span style="color: #BBB"> </span>true
+</code></pre></div>
+
+<p>Saves CI minutes and avoids deploying stale artifacts.</p>
+<p><strong>Q8. How do you cache dependencies in GitHub Actions effectively?</strong>
+Use the setup actions' built-in cache (<code>cache: npm|pip|gradle</code>) or <code>actions/cache@v4</code> with a key based on lockfile hash:</p>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">uses</span>:<span style="color: #BBB"> </span>actions/cache@v4
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">with</span>:
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">path</span>:<span style="color: #BBB"> </span>~/.npm
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">key</span>:<span style="color: #BBB"> </span>npm-${{ runner.os }}-${{ hashFiles('**/package-lock.json') }}
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">restore-keys</span>:<span style="color: #BBB"> </span>npm-${{ runner.os }}-
+</code></pre></div>
+
+<p>Cache is immutable per key — never try to update an existing key, create a new one.</p>
+<p><strong>Q9. How do you prevent a PR from a fork from accessing repo secrets?</strong>
+<code>pull_request</code> event from forks runs with <code>read-only GITHUB_TOKEN</code> and <strong>no secrets</strong> — this is default behavior. For trusted external contributors needing deploy, use <code>pull_request_target</code> carefully (runs against base), with explicit permission reviews. Prefer separate workflows.</p>
+<p><strong>Q10. What's the difference between <code>GITHUB_TOKEN</code> and a PAT?</strong>
+<code>GITHUB_TOKEN</code> is auto-generated per workflow, scoped by <code>permissions:</code>, expires when the job ends — safe. PAT is a long-lived personal token — avoid unless necessary; if used, store as a secret, scope minimally, rotate.</p>
+<p><strong>Q11. How do you structure a monorepo in CI so unaffected projects don't build?</strong>
+Use path filters (<code>on.push.paths</code>), tools like Nx/Turborepo/Bazel for affected-target detection, or compute the diff in a <code>paths-filter</code> action:</p>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code>-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">uses</span>:<span style="color: #BBB"> </span>dorny/paths-filter@v3
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">id</span>:<span style="color: #BBB"> </span>changes
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">with</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> filters</span>:<span style="color: #BBB"> </span><span style="color: #4070A0">'api:</span><span style="color: #BB60D5"> </span><span style="color: #4070A0">api/**\nweb:</span><span style="color: #BB60D5"> </span><span style="color: #4070A0">web/**'</span><span style="color: #BBB"> </span>}
+-<span style="color: #BBB"> </span><span style="color: #062873; font-weight: bold">if</span>:<span style="color: #BBB"> </span>steps.changes.outputs.api == 'true'
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">run</span>:<span style="color: #BBB"> </span>./build api
+</code></pre></div>
+
+<p><strong>Q12. Jenkins: how do you parallelize stages safely?</strong>
+<code>parallel { stage('A') {...} stage('B') {...} }</code> inside a stage. Pin each parallel branch to its own <code>agent</code> or set <code>failFast true</code> so a fast failure short-circuits others. Beware of shared workspaces — use <code>stash</code>/<code>unstash</code>.</p>
+<p><strong>Q13. Jenkins: how do you share code across pipelines?</strong>
+<strong>Shared Library</strong>: a Git repo with <code>vars/*.groovy</code> (callable steps), <code>src/</code> (classes), <code>resources/</code> (templates). Load with <code>@Library('name@tag') _</code>. Pin to a tag/sha — never <code>@main</code>.</p>
+<p><strong>Q14. How do you store and use Jenkins credentials safely in a pipeline?</strong></p>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code>withCredentials<span style="color: #666">([</span>
+<span style="color: #BBB">  </span>usernamePassword<span style="color: #666">(</span><span style="color: #002070; font-weight: bold">credentialsId:</span><span style="color: #BBB"> </span><span style="color: #4070A0">'ghcr'</span><span style="color: #666">,</span><span style="color: #BBB"> </span><span style="color: #002070; font-weight: bold">usernameVariable:</span><span style="color: #BBB"> </span><span style="color: #4070A0">'U'</span><span style="color: #666">,</span><span style="color: #BBB"> </span><span style="color: #002070; font-weight: bold">passwordVariable:</span><span style="color: #BBB"> </span><span style="color: #4070A0">'P'</span><span style="color: #666">),</span>
+<span style="color: #BBB">  </span>string<span style="color: #666">(</span><span style="color: #002070; font-weight: bold">credentialsId:</span><span style="color: #BBB"> </span><span style="color: #4070A0">'npm-token'</span><span style="color: #666">,</span><span style="color: #BBB"> </span><span style="color: #002070; font-weight: bold">variable:</span><span style="color: #BBB"> </span><span style="color: #4070A0">'NPM_TOKEN'</span><span style="color: #666">),</span>
+<span style="color: #BBB">  </span>file<span style="color: #666">(</span><span style="color: #002070; font-weight: bold">credentialsId:</span><span style="color: #BBB"> </span><span style="color: #4070A0">'kubeconfig-prod'</span><span style="color: #666">,</span><span style="color: #BBB"> </span><span style="color: #002070; font-weight: bold">variable:</span><span style="color: #BBB"> </span><span style="color: #4070A0">'KCFG'</span><span style="color: #666">)</span>
+<span style="color: #666">])</span><span style="color: #BBB"> </span><span style="color: #666">{</span><span style="color: #BBB"> </span>sh<span style="color: #BBB"> </span><span style="color: #4070A0">'...'</span><span style="color: #BBB"> </span><span style="color: #666">}</span>
+</code></pre></div>
+
+<p>Credentials are masked in logs. Never interpolate with <code>${P}</code> in a Groovy string (not masked) — use shell variable <code>$P</code>.</p>
+<p><strong>Q15. What's the right way to tag container images from CI?</strong>
+Always include an <strong>immutable</strong> tag (git SHA or build id) and optionally mutable aliases (<code>latest</code>, <code>v1.4</code>). Deploy by SHA, never by <code>latest</code>. Example:
+<code>ghcr.io/acme/api:7f3a9c2</code> and additionally <code>ghcr.io/acme/api:v1.4.0</code>.</p>
+<p><strong>Q16. How do you fail CI on known HIGH/CRITICAL CVEs?</strong>
+Run Trivy / Grype on the image or filesystem with <code>--exit-code 1 --severity HIGH,CRITICAL</code>. Optionally allow-list specific CVEs with <code>.trivyignore</code> with a comment and expiry date.</p>
+<p><strong>Q17. How do you make the pipeline idempotent and reproducible?</strong>
+- Lock dependency versions (lockfiles committed).
+- Pin action/library versions to SHA.
+- Build in clean containers (no leftover caches).
+- Produce content-addressed artifacts (SHA256 digests).
+- Record provenance (SLSA) + SBOM for every artifact.</p>
+<p><strong>Q18. How do you implement blue/green or canary deploys from CI?</strong>
+Blue/green via two target groups and shifting the ALB listener weight. Canary with Argo Rollouts / Flagger: <code>setWeight 5 → analyze → 25 → 50 → 100</code> using Prometheus metrics gates. Pipeline step waits on the rollout CRD status.</p>
+<p><strong>Q19. How do you prevent accidental deploys to prod?</strong>
+GitHub Environments with required reviewers; branch protection requiring approved PR; Jenkins <code>input</code> step with <code>submitter</code>; break-glass separate account with hardware MFA; deploys only via pipeline (direct human kubectl denied by RBAC).</p>
+<p><strong>Q20. How do you measure and improve pipeline performance?</strong>
+DORA metrics: lead time, deploy frequency, change-failure rate, MTTR. For the pipeline itself: measure per-step duration (<code>steps.&lt;id&gt;.outputs.time</code>), cache hit rate, runner queue time. Parallelize, cache, split tests by past durations (<code>--split-by=timings</code>), remove flaky tests.</p>
+<hr>
+<h3 id="advanced-troubleshooting-architecture-20-questions">Advanced — Troubleshooting &amp; Architecture (20 Questions)</h3>
+<p><strong>Q1. You force-pushed over a teammate's commits. How do you recover?</strong>
+The commits aren't gone until GC. Have anyone with the lost refs run <code>git reflog</code> (local reflog shows pre-push HEAD) or check CI's checkout (CI runners often still have them). Reset the branch to the recovered SHA, <code>git push --force-with-lease</code> (coordinating). Long-term: enable branch protection → disallow force pushes on <code>main</code>.</p>
+<p><strong>Q2. <code>git pull</code> fails with "fatal: refusing to merge unrelated histories". What happened?</strong>
+Two repos were initialized separately and connected as remotes without a common ancestor (typical after <code>git init</code> on both local + remote). Use <code>git pull --allow-unrelated-histories</code> once and resolve conflicts, or reset one side to the other's history.</p>
+<p><strong>Q3. CI is slow (25 min). How do you systematically cut it down?</strong>
+1. Measure per-step time to find top 3 offenders.
+2. Cache deps (<code>npm ci</code> with lockfile cache can go from 2 min → 10 s).
+3. Parallelize test suites (split by past duration, not alphabetically).
+4. Use larger runners for big jobs (bigger isn't always more expensive per minute).
+5. Build Docker with BuildKit cache mounts + layer cache.
+6. Skip unaffected jobs in monorepos via path filters / affected-graph tools.
+7. Move slow nightly jobs out of PR path.</p>
+<p><strong>Q4. A secret leaked into a public repo commit 2 days ago. What do you do?</strong>
+<strong>First: rotate the secret</strong> (invalidate it immediately). Then purge: <code>git filter-repo</code> or BFG to remove the blob, force-push, open a ticket with GitHub Support for secret scanning / cache purge, audit logs for unauthorized use. The old commits remain in forks and clones forever — rotation is the only true remediation.</p>
+<p><strong>Q5. A deploy succeeded in CI but prod is broken. Walk through the investigation.</strong>
+1. Compare <strong>deployed artifact SHA</strong> vs the SHA CI claims to have deployed — any drift?
+2. Check post-deploy verification step in the pipeline — did it actually run assertions or just <code>sleep 30</code>?
+3. Env differences: feature flags, config maps, secret versions?
+4. Downstream dependencies: DB migration applied? Cache warmed?
+5. Observability: deploy marker on dashboards, error-rate change, 4xx vs 5xx.
+6. Rollback by re-pointing to previous image SHA (that's why we tag by SHA, not <code>latest</code>).</p>
+<p><strong>Q6. A Jenkins build hangs forever on an agent. How do you fix the fleet?</strong>
+Add <code>timeout</code> option on pipeline (<code>options { timeout(time: 45, unit: 'MINUTES') }</code>), reap zombie Java processes with a cleanup script, use <strong>ephemeral</strong> agents (Docker/K8s) so each build gets a fresh pod — no accumulated state. Add Prometheus monitoring on queue length and build duration; alert when outliers deviate.</p>
+<p><strong>Q7. Workflow jobs are racing on shared infra (both deploy to same env). Fix?</strong>
+Use <code>concurrency</code> keyed by environment:</p>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code><span style="color: #062873; font-weight: bold">concurrency</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> group</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">deploy-$</span>{{<span style="color: #BBB"> </span><span style="color: #BB60D5">inputs.env</span><span style="color: #BBB"> </span>}},<span style="color: #062873; font-weight: bold"> cancel-in-progress</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">false</span><span style="color: #BBB"> </span>}
+</code></pre></div>
+
+<p>With <code>cancel-in-progress: false</code>, later runs <strong>queue</strong> instead of cancelling — correct for deploys where you don't want to interrupt an in-flight release.</p>
+<p><strong>Q8. Your reusable workflow suddenly broke all callers. Diagnose and prevent.</strong>
+Someone pushed to <code>main</code> of the shared repo. Fix: always pin to a <strong>tag or SHA</strong> (<code>uses: owner/repo/.github/workflows/x.yml@v3</code> or <code>@abcdef1</code>). In the shared repo, treat <code>main</code> as unstable and publish semver tags for consumers. Add consumer-side CI validation of new library versions before promotion.</p>
+<p><strong>Q9. A Jenkinsfile is 1500 lines. How do you refactor?</strong>
+Move logic into a Shared Library (<code>vars/</code> + <code>src/</code>). Keep the Jenkinsfile as orchestration only — stages, parameters, decisions. Add unit tests for Groovy library classes (Spock, JenkinsPipelineUnit). Introduce Declarative structure if currently Scripted.</p>
+<p><strong>Q10. How do you detect &amp; recover from a broken <code>main</code> due to a bad merge?</strong>
+Enable branch protection + required status checks so broken code can't reach <code>main</code>. If it slipped through: <code>git revert</code> the merge commit (<code>git revert -m 1 &lt;merge-sha&gt;</code>) and push via PR (revert PRs must pass CI too). Post-mortem on how the check gap existed.</p>
+<p><strong>Q11. Multiple PRs each pass CI but together break <code>main</code>. Why, and what's the fix?</strong>
+Classic "semantic merge conflict". Each PR tested against an older <code>main</code>. Fix:
+- Require branches to be up to date before merge (GitHub: "Require branches to be up to date").
+- Use <strong>merge queues</strong> (<code>merge_group</code> event) — GitHub serializes and re-tests PRs as a batch against latest main.
+- Jenkins equivalent: a gatekeeper job that rebases + runs tests before merging.</p>
+<p><strong>Q12. A self-hosted runner is exploited by a malicious fork PR. What went wrong?</strong>
+Likely the repo accepted <code>pull_request_target</code> triggering workflows that ran untrusted code with repo secrets. Fix: never run checkout of a fork's HEAD in <code>pull_request_target</code>; use <code>pull_request</code> (no secrets). Ephemeral runners per job; label-scoped (don't pool runners across repos); network-restricted; audit logs centralized.</p>
+<p><strong>Q13. CI builds flaky in Docker-in-Docker. Alternatives?</strong>
+Prefer <strong>BuildKit with Buildx</strong> on the host or Kaniko/Buildah for rootless OCI builds. In Kubernetes runners, mount the host's containerd/Buildx socket instead of nested Docker. DinD is legitimate but adds a whole daemon per build — slower and racy.</p>
+<p><strong>Q14. Design a release pipeline that supports two prod regions with staggered rollout and automatic rollback.</strong>
+1. Build once → artifact pinned by SHA.
+2. Deploy region A → canary 5% → metrics gate (error rate, p99 latency, custom SLO) via Flagger/Argo Rollouts.
+3. On pass, go to 25% → 100% in region A.
+4. Soak timer (e.g., 30 min). Then start region B same canary pattern.
+5. Each gate fail → automatic <code>kubectl rollout undo</code> or Argo Rollouts <code>abort</code>, PagerDuty page, deploy marker in Grafana.
+6. Provenance + SBOM stored in artifact registry; audit log tied to commit SHA + approver identity.</p>
+<p><strong>Q15. Your mono-repo pipeline needs to deploy only the services that changed. Approach?</strong>
+Use affected-graph tools (Nx, Turborepo, Bazel, Pants) or custom logic using <code>git diff --name-only $BASE..HEAD</code> + a <code>path → service</code> map. Compute the set of impacted services, fan out as matrix:</p>
+<div class="codehilite" style="background: #f0f0f0"><pre style="line-height: 125%;"><span></span><code><span style="color: #062873; font-weight: bold">jobs</span>:
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">diff</span>:
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">outputs</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> services</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">$</span>{{<span style="color: #BBB"> </span><span style="color: #BB60D5">steps.calc.outputs.services</span><span style="color: #BBB"> </span>}}<span style="color: #BBB"> </span>}
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">steps</span>:<span style="color: #BBB"> </span>[<span style="color: #BBB"> </span><span style="color: #BB60D5">... compute changed services ...</span><span style="color: #BBB"> </span>]
+<span style="color: #BBB">  </span><span style="color: #062873; font-weight: bold">build</span>:
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">needs</span>:<span style="color: #BBB"> </span>diff
+<span style="color: #BBB">    </span><span style="color: #062873; font-weight: bold">strategy</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> matrix</span>:<span style="color: #BBB"> </span>{<span style="color: #062873; font-weight: bold"> svc</span>:<span style="color: #BBB"> </span><span style="color: #BB60D5">$</span>{{<span style="color: #BBB"> </span><span style="color: #BB60D5">fromJSON(needs.diff.outputs.services)</span><span style="color: #BBB"> </span>}}<span style="color: #BBB"> </span>}<span style="color: #BBB"> </span>}
+</code></pre></div>
+
+<p><strong>Q16. A deploy requires DB migration but migrations can't be rolled back. How do you design the pipeline?</strong>
+Enforce <strong>expand/contract</strong> schema changes:
+1. Deploy new code that works with old AND new schema.
+2. Run migration separately (idempotent, forward-only).
+3. Deploy code that uses only the new schema.
+4. Later, remove old columns in a follow-up expand/contract cycle.</p>
+<p>Pipeline: separate "migrate" job between "deploy-old-compatible" and "deploy-new" stages, with its own approval and safety checks (lock timeout, batch size limits).</p>
+<p><strong>Q17. How do you prove supply-chain integrity end-to-end?</strong>
+- Pin all third-party actions and dependencies to SHAs.
+- Generate SBOM at build (CycloneDX/SPDX) and sign (cosign).
+- SLSA Level 3+ provenance from a hardened builder.
+- Store signatures and attestations in registry (Sigstore, Rekor).
+- Verify at deploy time: <code>cosign verify</code> + policy engine (OPA/Kyverno) blocks unsigned images from running.</p>
+<p><strong>Q18. Jenkins controller load is high and restarts kill in-flight builds. Architectural fix?</strong>
+- Agent-based: controller only orchestrates; move all work to agents (static, Docker, K8s pods).
+- Use Kubernetes plugin for ephemeral pod-per-build — no state on controller.
+- Enable Pipeline Resume (default) and CloudBees Checkpoint if available.
+- JVM tuning (G1GC, heap sized to peak concurrent builds).
+- Job DSL / Configuration-as-Code (JCasC) so disaster recovery = reapply config from Git.</p>
+<p><strong>Q19. You want pre-merge preview environments per PR. Design.</strong>
+On PR opened/synchronized: CI builds image, deploys to K8s namespace <code>pr-&lt;N&gt;</code>, Helm release with per-PR hostname (<code>pr-&lt;N&gt;.preview.example.com</code>) via wildcard DNS + ingress. GitHub comment with URL posted via <code>peter-evans/create-or-update-comment</code>. On PR closed: workflow destroys the namespace. Quotas + TTL safeguards prevent runaway cost.</p>
+<p><strong>Q20. Post-mortem: a Jenkins Shared Library update deployed a wrong IAM role to prod. How do you prevent recurrence?</strong>
+Controls:
+- Pin library version in Jenkinsfile (<code>@Library('x@v3.4.1')</code>) — not <code>@main</code>.
+- Add library CI with unit tests + linting; publish only immutable tags.
+- Required review on library PRs by SRE.
+- Add a policy step (OPA / Conftest) that validates generated manifests against allow-listed IAM roles before apply.
+- Prod deploys gated by change-ticket integration (ServiceNow/Jira) — pipeline refuses without an approved CR.
+- Blameless post-mortem published; action items tracked to closure with owners and dates.</p>
+<hr>
+<p><strong>End of Module 3.</strong> Reply <strong>"Next"</strong> to continue with Module 4 — Containers &amp; Orchestration (Docker, Compose, Kubernetes).</p></body></html>
